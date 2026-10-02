@@ -32,10 +32,6 @@ import (
 )
 
 const (
-	// defaultFastestTimeout is the default timeout for the proxy fastest
-	// address mode.
-	defaultFastestTimeout = 1 * time.Second
-
 	// dataDir is the name of a directory under the working one to store some
 	// persistent data.
 	dataDir = "data"
@@ -43,6 +39,10 @@ const (
 	// userFilterDataDir is the name of the directory used to store users'
 	// FS-based rule lists.
 	userFilterDataDir = "userfilters"
+
+	// defaultFastestTimeout is the default timeout for proxy fastest upstream
+	// mode.
+	defaultFastestTimeout = 1 * time.Second
 )
 
 // osConfig contains OS-related configuration.
