@@ -706,9 +706,11 @@ func validateConfig(ctx context.Context, l *slog.Logger, fileData []byte) (err e
 			tcpPort(config.TLS.PortDNSCrypt),
 		)
 
-		// TODO(e.burkov):  Consider adding a udpPort with the same value when
-		// we add support for HTTP/3 for web admin interface.
-		addPorts(udpPorts, udpPort(config.TLS.PortDNSOverQUIC))
+		addPorts(udpPorts, udpPort(config.TLS.PortDNSOverQUIC), udpPort(config.TLS.PortDNSCrypt))
+
+		if config.DNS.ServeHTTP3 {
+			addPorts(udpPorts, udpPort(config.TLS.PortHTTPS))
+		}
 	}
 
 	if err = tcpPorts.Validate(); err != nil {

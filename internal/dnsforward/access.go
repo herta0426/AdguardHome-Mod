@@ -58,8 +58,8 @@ func processAccessClients(
 	return nil
 }
 
-// newAccessCtx creates a new accessCtx.
-func newAccessCtx(allowed, blocked, blockedHosts []string) (a *accessManager, err error) {
+// newAccessManager creates a new access manager.
+func newAccessManager(allowed, blocked, blockedHosts []string) (a *accessManager, err error) {
 	a = &accessManager{
 		allowedIPs: container.NewMapSet[netip.Addr](),
 		blockedIPs: container.NewMapSet[netip.Addr](),
