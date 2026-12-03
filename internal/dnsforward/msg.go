@@ -72,14 +72,7 @@ func (s *Server) genDNSFilterMessage(
 		return s.NewMsgNODATA(req)
 	}
 
-	switch res.Reason {
-	case filtering.FilteredSafeBrowsing:
-		return s.genBlockedHost(ctx, l, req, s.dnsFilter.SafeBrowsingBlockHost(), dctx)
-	case filtering.FilteredParental:
-		return s.genBlockedHost(ctx, l, req, s.dnsFilter.ParentalBlockHost(), dctx)
-	default:
-		return s.genForBlockingMode(ctx, req, ipsFromRules(res.Rules))
-	}
+	return s.genForBlockingMode(ctx, req, ipsFromRules(res.Rules))
 }
 
 // getCNAMEWithIPs generates a filtered response to req for with CNAME record

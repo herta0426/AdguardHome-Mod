@@ -52,10 +52,8 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 `
 
 	conf := &filtering.Config{
-		Logger:                testLogger,
-		SafeBrowsingCacheSize: 10000,
-		ParentalCacheSize:     10000,
-		CacheTime:             30,
+		Logger:    testLogger,
+		CacheTime: 30,
 	}
 
 	f, err := filtering.New(conf, []filtering.Filter{{ID: 0, Data: []byte(text)}})

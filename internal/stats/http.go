@@ -43,14 +43,10 @@ type StatsResp struct {
 
 	DNSQueries []uint64 `json:"dns_queries"`
 
-	BlockedFiltering     []uint64 `json:"blocked_filtering"`
-	ReplacedSafebrowsing []uint64 `json:"replaced_safebrowsing"`
-	ReplacedParental     []uint64 `json:"replaced_parental"`
+	BlockedFiltering []uint64 `json:"blocked_filtering"`
 
-	NumDNSQueries           uint64 `json:"num_dns_queries"`
-	NumBlockedFiltering     uint64 `json:"num_blocked_filtering"`
-	NumReplacedSafebrowsing uint64 `json:"num_replaced_safebrowsing"`
-	NumReplacedParental     uint64 `json:"num_replaced_parental"`
+	NumDNSQueries       uint64 `json:"num_dns_queries"`
+	NumBlockedFiltering uint64 `json:"num_blocked_filtering"`
 
 	AvgProcessingTime float64 `json:"avg_processing_time"`
 }

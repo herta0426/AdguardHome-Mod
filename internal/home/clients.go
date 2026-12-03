@@ -164,10 +164,8 @@ type clientObject struct {
 	// UpstreamsCacheEnabled indicates if the DNS cache is enabled.
 	UpstreamsCacheEnabled bool `yaml:"upstreams_cache_enabled"`
 
-	UseGlobalSettings   bool `yaml:"use_global_settings"`
-	FilteringEnabled    bool `yaml:"filtering_enabled"`
-	ParentalEnabled     bool `yaml:"parental_enabled"`
-	SafeBrowsingEnabled bool `yaml:"safebrowsing_enabled"`
+	UseGlobalSettings bool `yaml:"use_global_settings"`
+	FilteringEnabled  bool `yaml:"filtering_enabled"`
 
 	IgnoreQueryLog   bool `yaml:"ignore_querylog"`
 	IgnoreStatistics bool `yaml:"ignore_statistics"`
@@ -184,8 +182,6 @@ func (o *clientObject) toPersistent() (cli *client.Persistent, err error) {
 
 		UseOwnSettings:        !o.UseGlobalSettings,
 		FilteringEnabled:      o.FilteringEnabled,
-		ParentalEnabled:       o.ParentalEnabled,
-		SafeBrowsingEnabled:   o.SafeBrowsingEnabled,
 		IgnoreQueryLog:        o.IgnoreQueryLog,
 		IgnoreStatistics:      o.IgnoreStatistics,
 		UpstreamsCacheEnabled: o.UpstreamsCacheEnabled,
@@ -228,8 +224,6 @@ func (clients *clientsContainer) forConfig() (objs []*clientObject) {
 
 			UseGlobalSettings:     !cli.UseOwnSettings,
 			FilteringEnabled:      cli.FilteringEnabled,
-			ParentalEnabled:       cli.ParentalEnabled,
-			SafeBrowsingEnabled:   cli.SafeBrowsingEnabled,
 			IgnoreQueryLog:        cli.IgnoreQueryLog,
 			IgnoreStatistics:      cli.IgnoreStatistics,
 			UpstreamsCacheEnabled: cli.UpstreamsCacheEnabled,

@@ -67,13 +67,10 @@ const (
 
 func TestDNSForwardHTTP_handleGetConfig(t *testing.T) {
 	filterConf := &filtering.Config{
-		ProtectionEnabled:     true,
-		BlockingMode:          filtering.BlockingModeDefault,
-		BlockedResponseTTL:    testBlockedRespTTL,
-		SafeBrowsingEnabled:   true,
-		SafeBrowsingCacheSize: 1000,
-		ParentalCacheSize:     1000,
-		CacheTime:             30,
+		ProtectionEnabled:  true,
+		BlockingMode:       filtering.BlockingModeDefault,
+		BlockedResponseTTL: testBlockedRespTTL,
+		CacheTime:          30,
 	}
 	forwardConf := ServerConfig{
 		UDPListenAddrs:         []*net.UDPAddr{},
@@ -149,13 +146,10 @@ func TestDNSForwardHTTP_handleGetConfig(t *testing.T) {
 
 func TestDNSForwardHTTP_handleSetConfig(t *testing.T) {
 	filterConf := &filtering.Config{
-		ProtectionEnabled:     true,
-		BlockingMode:          filtering.BlockingModeDefault,
-		BlockedResponseTTL:    testBlockedRespTTL,
-		SafeBrowsingEnabled:   true,
-		SafeBrowsingCacheSize: 1000,
-		ParentalCacheSize:     1000,
-		CacheTime:             30,
+		ProtectionEnabled:  true,
+		BlockingMode:       filtering.BlockingModeDefault,
+		BlockedResponseTTL: testBlockedRespTTL,
+		CacheTime:          30,
 	}
 	forwardConf := ServerConfig{
 		UDPListenAddrs:         []*net.UDPAddr{},

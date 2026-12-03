@@ -282,13 +282,6 @@ func (s *Server) processFilteringBeforeRequest(
 	l.DebugContext(ctx, "started processing filtering before request")
 	defer l.DebugContext(ctx, "finished processing filtering before request")
 
-	if dctx.proxyCtx.RequestedPrivateRDNS != (netip.Prefix{}) {
-		// There is no need to filter request for locally served ARPA hostname
-		// so disable redundant filters.
-		dctx.setts.ParentalEnabled = false
-		dctx.setts.SafeBrowsingEnabled = false
-	}
-
 	if dctx.proxyCtx.Res != nil {
 		// Go on since the response is already set.
 		return resultCodeSuccess

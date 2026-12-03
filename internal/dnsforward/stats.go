@@ -164,10 +164,6 @@ func (s *Server) updateStats(dctx *dnsContext, clientIP string, processingTime t
 	}
 
 	switch dctx.result.Reason {
-	case filtering.FilteredSafeBrowsing:
-		e.Result = stats.RSafeBrowsing
-	case filtering.FilteredParental:
-		e.Result = stats.RParental
 	case filtering.FilteredBlockList, filtering.FilteredInvalid:
 		e.Result = stats.RFiltered
 	}

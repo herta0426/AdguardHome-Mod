@@ -23,12 +23,11 @@ const (
 	// FilteredBlockList: the host was matched to be advertising host.
 	FilteredBlockList
 
-	// FilteredSafeBrowsing: the host was matched to be malicious/phishing.
-	FilteredSafeBrowsing
-
-	// FilteredParental: the host was matched to be outside of parental control
-	// settings.
-	FilteredParental
+	// The values 4 and 5 are reserved.  They were used by the removed safe
+	// browsing and parental control checks and are kept as placeholders to
+	// preserve the numbering of the reasons stored in the query log.
+	_ // FilteredSafeBrowsing
+	_ // FilteredParental
 
 	// FilteredInvalid: the request was invalid and was not processed.
 	FilteredInvalid
@@ -79,10 +78,8 @@ var reasonNames = []string{
 	NotFilteredAllowList: "NotFilteredWhiteList",
 	NotFilteredError:     "NotFilteredError",
 
-	FilteredBlockList:    "FilteredBlackList",
-	FilteredSafeBrowsing: "FilteredSafeBrowsing",
-	FilteredParental:     "FilteredParental",
-	FilteredInvalid:      "FilteredInvalid",
+	FilteredBlockList: "FilteredBlackList",
+	FilteredInvalid:   "FilteredInvalid",
 
 	Rewritten:          "Rewrite",
 	RewrittenAutoHosts: "RewriteEtcHosts",

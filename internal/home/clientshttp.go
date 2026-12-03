@@ -39,10 +39,8 @@ type clientJSON struct {
 	Tags      []string `json:"tags"`
 	Upstreams []string `json:"upstreams"`
 
-	FilteringEnabled    bool `json:"filtering_enabled"`
-	ParentalEnabled     bool `json:"parental_enabled"`
-	SafeBrowsingEnabled bool `json:"safebrowsing_enabled"`
-	UseGlobalSettings   bool `json:"use_global_settings"`
+	FilteringEnabled  bool `json:"filtering_enabled"`
+	UseGlobalSettings bool `json:"use_global_settings"`
 
 	IgnoreQueryLog   aghalg.NullBool `json:"ignore_querylog"`
 	IgnoreStatistics aghalg.NullBool `json:"ignore_statistics"`
@@ -185,8 +183,6 @@ func (clients *clientsContainer) jsonToClient(
 	c.Upstreams = cj.Upstreams
 	c.UseOwnSettings = !cj.UseGlobalSettings
 	c.FilteringEnabled = cj.FilteringEnabled
-	c.ParentalEnabled = cj.ParentalEnabled
-	c.SafeBrowsingEnabled = cj.SafeBrowsingEnabled
 
 	return c, nil
 }
@@ -197,10 +193,8 @@ func clientToJSON(c *client.Persistent) (cj *clientJSON) {
 		Name:                c.Name,
 		IDs:                 c.Identifiers(),
 		Tags:                c.Tags,
-		UseGlobalSettings:   !c.UseOwnSettings,
-		FilteringEnabled:    c.FilteringEnabled,
-		ParentalEnabled:     c.ParentalEnabled,
-		SafeBrowsingEnabled: c.SafeBrowsingEnabled,
+		UseGlobalSettings: !c.UseOwnSettings,
+		FilteringEnabled:  c.FilteringEnabled,
 
 		Upstreams: c.Upstreams,
 
