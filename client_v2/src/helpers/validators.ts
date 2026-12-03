@@ -606,27 +606,6 @@ interface LeaseEntry {
     hostname?: string;
 }
 
-export const validateIpNotDuplicate =
-    (existingLeases: LeaseEntry[], editIp?: string): ((value?: string) => ValidationResult) =>
-    (value) => {
-        if (value && value !== editIp && existingLeases.some((lease) => lease.ip === value)) {
-            return intl.getMessage('form_error_ip_already_added');
-        }
-        return undefined;
-    };
-
-export const validateMacNotDuplicate =
-    (existingLeases: LeaseEntry[], editMac?: string): ((value?: string) => ValidationResult) =>
-    (value) => {
-        if (
-            value &&
-            value.toLowerCase() !== editMac?.toLowerCase() &&
-            existingLeases.some((lease) => lease.mac?.toLowerCase() === value.toLowerCase())
-        ) {
-            return intl.getMessage('dhcp_mac_address_already_added');
-        }
-        return undefined;
-    };
 
 export const validateHostnameNotDuplicate =
     (existingLeases: LeaseEntry[], editHostname?: string): ((value?: string) => ValidationResult) =>
