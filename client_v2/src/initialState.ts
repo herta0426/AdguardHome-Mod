@@ -120,7 +120,6 @@ export type DashboardData = {
 export type SettingsData = {
     processing: boolean;
     processingTestUpstream: boolean;
-    processingDhcpStatus: boolean;
     settingsList?: {
         parental: {
             enabled: boolean;
@@ -428,7 +427,6 @@ export const initialState: RootState = {
     settings: {
         processing: true,
         processingTestUpstream: false,
-        processingDhcpStatus: false,
     },
     stats: {
         processingGetConfig: false,

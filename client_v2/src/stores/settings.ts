@@ -18,7 +18,6 @@ type SettingsState = {
     processing: boolean;
     initialized: boolean;
     processingTestUpstream: boolean;
-    processingDhcpStatus: boolean;
     settingsList: {
         parental: { enabled: boolean };
         safebrowsing: { enabled: boolean };
@@ -29,7 +28,6 @@ const initialState: SettingsState = {
     processing: true,
     initialized: false,
     processingTestUpstream: false,
-    processingDhcpStatus: false,
     settingsList: {
         parental: { enabled: false },
         safebrowsing: { enabled: false },
