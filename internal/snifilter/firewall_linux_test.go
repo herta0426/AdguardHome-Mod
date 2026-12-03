@@ -190,21 +190,11 @@ func TestWaitQueueEventStopped(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = unix.Close(stoppedFD) }()
 
-	epfd, err := unix.EpollCreate1(unix.EPOLL_CLOEXEC)
-	require.NoError(t, err)
-	defer func() { _ = unix.Close(epfd) }()
-
-	err = unix.EpollCtl(epfd, unix.EPOLL_CTL_ADD, wakeFD, &unix.EpollEvent{
-		Events: unix.EPOLLIN,
-		Fd:     int32(wakeFD),
-	})
-	require.NoError(t, err)
-
 	signalQueueStopped(stoppedFD)
 
 	assert.True(
 		t,
-		waitQueueEvent(context.Background(), epfd, int(queueRead.Fd()), wakeFD, stoppedFD),
+		waitQueueEvent(context.Background(), int(queueRead.Fd()), wakeFD, stoppedFD),
 	)
 }
 
@@ -219,20 +209,10 @@ func TestWaitQueueEventQueueClosed(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = unix.Close(wakeFD) }()
 
-	epfd, err := unix.EpollCreate1(unix.EPOLL_CLOEXEC)
-	require.NoError(t, err)
-	defer func() { _ = unix.Close(epfd) }()
-
-	err = unix.EpollCtl(epfd, unix.EPOLL_CTL_ADD, wakeFD, &unix.EpollEvent{
-		Events: unix.EPOLLIN,
-		Fd:     int32(wakeFD),
-	})
-	require.NoError(t, err)
-
 	require.NoError(t, queueWrite.Close())
 
 	assert.True(
 		t,
-		waitQueueEvent(context.Background(), epfd, int(queueRead.Fd()), wakeFD, -1),
+		waitQueueEvent(context.Background(), int(queueRead.Fd()), wakeFD, -1),
 	)
 }
