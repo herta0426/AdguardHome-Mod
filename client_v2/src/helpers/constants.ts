@@ -354,8 +354,6 @@ export const DNS_REQUEST_OPTIONS = {
     LOAD_BALANCING: 'load_balance',
 } as const;
 
-export const SECONDS_IN_DAY = 60 * 60 * 24;
-
 export const UINT32_RANGE = {
     MIN: 0,
     MAX: 4294967295,
@@ -404,20 +402,6 @@ export const IP_VERSION = {
 export const UPSTREAM_TIMEOUT = {
     MIN: 1,
     MAX: UINT32_RANGE.MAX,
-};
-
-export const DHCP_VALUES_PLACEHOLDERS = {
-    ipv4: {
-        gateway_ip: '192.168.1.1',
-        subnet_mask: '255.255.255.0',
-        range_start: '192.168.1.100',
-        range_end: '192.168.1.200',
-        lease_duration: SECONDS_IN_DAY.toString(),
-    },
-    ipv6: {
-        range_start: '2001::1',
-        lease_duration: SECONDS_IN_DAY.toString(),
-    },
 };
 
 export const TOAST_TYPES = {
