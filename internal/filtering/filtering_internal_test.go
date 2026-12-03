@@ -545,8 +545,3 @@ func TestClientSettings(t *testing.T) {
 		t.Run(tc.name, makeTester(tc, !tc.before))
 	}
 }
-
-func BenchmarkSafeBrowsing(b *testing.B) {
-	d, setts := newForTest(b, &Config{
-		Logger:              testLogger,
-		SafeBrowsingEnabled: true,

@@ -653,6 +653,10 @@ func protectedBool(mu *sync.RWMutex, ptr *bool) (val bool) {
 	return *ptr
 }
 
+// RegisterFilteringHandlers - register handlers
+func (d *DNSFilter) RegisterFilteringHandlers() {
+	registerHTTP := d.conf.HTTPReg.Register
+
 	registerHTTP(http.MethodGet, "/control/rewrite/list", d.handleRewriteList)
 	registerHTTP(http.MethodGet, "/control/rewrite/settings", d.handleRewriteSettings)
 	registerHTTP(http.MethodPost, "/control/rewrite/add", d.handleRewriteAdd)
