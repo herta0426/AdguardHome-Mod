@@ -21,13 +21,7 @@ export type StatRowProps = {
     tooltip: string;
     linkTo?: RoutePathKey;
     query?: QueryParams;
-    rowTheme:
-        | 'dnsQueries'
-        | 'adsBlocked'
-        | 'threatsBlocked'
-        | 'adultWebsitesBlocked'
-        | 'safeSearchUsed'
-        | 'averageProcessingTime';
+    rowTheme: 'dnsQueries' | 'adsBlocked' | 'averageProcessingTime';
 };
 
 export const StatRow = (props: StatRowProps) => {
