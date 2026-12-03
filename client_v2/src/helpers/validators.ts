@@ -17,9 +17,9 @@ import {
     MAX_HOSTNAME_LENGTH,
 } from './constants';
 
-import { ip4ToInt, isValidAbsolutePath } from './form';
+import { isValidAbsolutePath } from './form';
 
-import { isIpInCidr, isValidIpv6, parseSubnetMask } from './helpers';
+import { isIpInCidr, isValidIpv6 } from './helpers';
 
 /** Return type for all validators: `undefined` means valid, string is the i18n error message. */
 type ValidationResult = string | undefined;
@@ -47,41 +47,6 @@ export const validateRequiredValue = (value?: string | number | boolean): Valida
 };
 
 /**
- * Context object passed to DHCP v4 validators.
- * Mirrors the shape of `allValues.v4` in v1's FormDHCPv4.
- */
-interface DhcpV4Context {
-    v4?: {
-        gateway_ip?: string;
-        subnet_mask?: string;
-        range_start?: string;
-        range_end?: string;
-    };
-}
-
-/**
- * Validates that the DHCP range end is greater than the range start.
- *
- * @example validateIpv4RangeEnd(undefined, { v4: { range_start: "192.168.1.1", range_end: "192.168.1.254" } })
- *          // undefined (valid)
- * @example validateIpv4RangeEnd(undefined, { v4: { range_start: "192.168.1.254", range_end: "192.168.1.1" } })
- *          // "Must be greater than range start"
- */
-export const validateIpv4RangeEnd = (_: undefined, allValues?: DhcpV4Context): ValidationResult => {
-    if (!allValues || !allValues.v4 || !allValues.v4.range_end || !allValues.v4.range_start) {
-        return undefined;
-    }
-
-    const { range_end, range_start } = allValues.v4;
-
-    if (ip4ToInt(range_end) <= ip4ToInt(range_start)) {
-        return intl.getMessage('greater_range_start_error');
-    }
-
-    return undefined;
-};
-
-/**
  * Validates an IPv4 address format.
  *
  * @example validateIpv4("192.168.1.1")         // undefined (valid)
@@ -93,111 +58,6 @@ export const validateIpv4 = (value?: string): ValidationResult => {
     }
     return undefined;
 };
-
-/**
- * Validates that a gateway IP is outside the DHCP range.
- *
- * @example validateNotInRange("192.168.1.1", { v4: { range_start: "192.168.1.2", range_end: "192.168.1.254" } })
- *          // undefined (not in range)
- * @example validateNotInRange("192.168.1.100", { v4: { range_start: "192.168.1.2", range_end: "192.168.1.254" } })
- *          // "Must be out of range 192.168.1.2-192.168.1.254"
- */
-export const validateNotInRange = (value: string, allValues?: DhcpV4Context): ValidationResult => {
-    if (!allValues.v4) {
-        return undefined;
-    }
-
-    const { range_start, range_end } = allValues.v4;
-
-    if (range_start && validateIpv4(range_start)) {
-        return undefined;
-    }
-
-    if (range_end && validateIpv4(range_end)) {
-        return undefined;
-    }
-
-    const isAboveMin = range_start && ip4ToInt(value) >= ip4ToInt(range_start);
-    const isBelowMax = range_end && ip4ToInt(value) <= ip4ToInt(range_end);
-
-    if (isAboveMin && isBelowMax) {
-        return intl.getMessage('out_of_range_error', {
-            start: range_start,
-            end: range_end,
-        });
-    }
-
-    return undefined;
-};
-
-/**
- * Validates the gateway IP + subnet mask combination.
- *
- * @example validateGatewaySubnetMask(undefined, { v4: { gateway_ip: "192.168.1.1", subnet_mask: "255.255.255.0" } })
- *          // undefined (valid)
- * @example validateGatewaySubnetMask(undefined, { v4: { gateway_ip: "192.168.1.1", subnet_mask: "bad" } })
- *          // "Invalid subnet mask"
- */
-export const validateGatewaySubnetMask = (
-    _: undefined,
-    allValues?: DhcpV4Context,
-): ValidationResult => {
-    if (!allValues || !allValues.v4 || !allValues.v4.subnet_mask || !allValues.v4.gateway_ip) {
-        return intl.getMessage('gateway_or_subnet_invalid');
-    }
-
-    const { subnet_mask, gateway_ip } = allValues.v4;
-
-    if (validateIpv4(gateway_ip) || validateIpv4(subnet_mask)) {
-        return intl.getMessage('gateway_or_subnet_invalid');
-    }
-
-    return parseSubnetMask(subnet_mask) ? undefined : intl.getMessage('gateway_or_subnet_invalid');
-};
-
-/**
- * Validates that an IP address belongs to the gateway's subnet.
- *
- * @example
- * validateIpForGatewaySubnetMask(
- *   "192.168.1.5",
- *   { v4: { gateway_ip: "192.168.1.1", subnet_mask: "255.255.255.0" } },
- * ) // undefined (in subnet)
- * @example
- * validateIpForGatewaySubnetMask(
- *   "10.0.0.1",
- *   { v4: { gateway_ip: "192.168.1.1", subnet_mask: "255.255.255.0" } },
- * ) // "Addresses must be in one subnet"
- */
-export const validateIpForGatewaySubnetMask = (
-    value: string,
-    allValues?: DhcpV4Context,
-): ValidationResult => {
-    if (
-        !allValues ||
-        !allValues.v4 ||
-        !value ||
-        !allValues.v4.gateway_ip ||
-        !allValues.v4.subnet_mask
-    ) {
-        return undefined;
-    }
-
-    const { gateway_ip, subnet_mask } = allValues.v4;
-
-    if ((gateway_ip && validateIpv4(gateway_ip)) || (subnet_mask && validateIpv4(subnet_mask))) {
-        return undefined;
-    }
-
-    const subnetPrefix = parseSubnetMask(subnet_mask);
-
-    if (!isIpInCidr(value, `${gateway_ip}/${subnetPrefix}`)) {
-        return intl.getMessage('subnet_error');
-    }
-
-    return undefined;
-};
-
 /**
  * Validates a client ID format.
  *
