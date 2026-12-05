@@ -197,6 +197,8 @@
   "dns_disallowed_domains_desc_2": "Enter exact domain names, wildcards, or URL filter rules, such as example.org, *.example.org, or ||example.org^",
   "dns_disallowed_domains_label": "Disallowed domains, one per line",
   "dns_dnssec": "DNSSEC",
+  "dns_strip_ech": "Strip ECH",
+  "dns_strip_ech_desc": "Removes the ECH configuration from HTTPS records, so that clients send the server name in the clear and the SNI filter can see it. Turn it off to let clients use encrypted client hello.",
   "dns_dnssec_desc": "Adds the DNSSEC flag in outbound DNS queries and checks the result. Requires a DNSSEC-enabled resolver",
   "dns_edns_client_subnet": "EDNS Client Subnet",
   "dns_edns_client_subnet_desc": "Adds EDNS Client Subnet (ECS) data to upstream requests and records ECS values in Query log",
