@@ -27,6 +27,14 @@ const (
 	// dnsUDPHeaderLen is the length of the UDP header, see RFC 768.
 	dnsUDPHeaderLen = 8
 
+	// dnsTCPLenPrefix is the length of the two-byte message length that
+	// precedes every DNS message transferred over TCP, see RFC 1035.
+	dnsTCPLenPrefix = 2
+
+	// tcpFlagPSH is the push control bit of the response segment.  The rest
+	// of the bits come from snifilter.go.  See RFC 9293.
+	tcpFlagPSH = 0x08
+
 	// dnsQueueCopyRange is the number of the bytes of each packet the kernel
 	// copies into the userspace.  A DNS query is small, and 512 bytes is the
 	// classic UDP payload limit, see RFC 1035.
@@ -41,10 +49,26 @@ type dnsQuery struct {
 
 	// msg is the unpacked DNS message.
 	msg *dns.Msg
+
+	// tcp is the information needed to answer the query over TCP.  It's nil
+	// for a query that arrived over UDP.
+	tcp *dnsTCPMeta
 }
 
-// parseDNSQuery parses pkt, an IPv6 UDP datagram that carries a DNS query.  ok
-// is false if pkt is anything else, including a DNS response.
+// dnsTCPMeta is the part of the TCP header that the answer depends on.
+type dnsTCPMeta struct {
+	// seq is the sequence number of the segment that carried the query.
+	seq uint32
+
+	// payloadLen is the number of the bytes of that segment the response
+	// acknowledges.
+	payloadLen int
+}
+
+// parseDNSQuery parses pkt, a UDP datagram or, for IPv6 only, a TCP segment
+// that carries a DNS query.  ok is false if pkt is anything else, including a
+// DNS response.  IPv4 TCP is left alone, because the operator's rules take the
+// IPv4 queries over with a redirect.
 func parseDNSQuery(pkt []byte) (q *dnsQuery, ok bool) {
 	if len(pkt) < dnsIPv4HeaderLen+dnsUDPHeaderLen {
 		return nil, false
@@ -81,13 +105,19 @@ func parseDNSQuery(pkt []byte) (q *dnsQuery, ok bool) {
 			return nil, false
 		}
 
-		if pkt[6] != unix.IPPROTO_UDP {
+		src = netip.AddrFrom16([16]byte(pkt[8:24]))
+		dst = netip.AddrFrom16([16]byte(pkt[24:40]))
+
+		switch pkt[6] {
+		case unix.IPPROTO_TCP:
+			return parseDNSQueryTCP6(pkt, src, dst)
+		case unix.IPPROTO_UDP:
+			// Go on below.
+		default:
 			return nil, false
 		}
 
 		udp = pkt[hdrLen:]
-		src = netip.AddrFrom16([16]byte(pkt[8:24]))
-		dst = netip.AddrFrom16([16]byte(pkt[24:40]))
 	default:
 		return nil, false
 	}
@@ -110,8 +140,54 @@ func parseDNSQuery(pkt []byte) (q *dnsQuery, ok bool) {
 	}, true
 }
 
-// nodataResponse returns the UDP datagram that answers q with an empty
-// successful response, or nil if the message cannot be built.
+// parseDNSQueryTCP6 parses pkt, an IPv6 TCP segment that carries a whole DNS
+// query.  A segment without a payload, a handshake segment, and a query split
+// over several segments all return ok == false, so that they reach the server
+// untouched and are never answered out of context.
+func parseDNSQueryTCP6(pkt []byte, src, dst netip.Addr) (q *dnsQuery, ok bool) {
+	if len(pkt) < dnsIPv6HeaderLen+tcpHeaderLen {
+		return nil, false
+	}
+
+	segLen := int(binary.BigEndian.Uint16(pkt[4:6]))
+	if segLen == 0 || len(pkt) < dnsIPv6HeaderLen+segLen {
+		// No payload, or the kernel copied less than the whole segment, which
+		// makes the message length prefix unreliable.
+		return nil, false
+	}
+
+	tcp := pkt[dnsIPv6HeaderLen : dnsIPv6HeaderLen+segLen]
+	dataOff := int(tcp[12]>>4) * 4
+	if dataOff < tcpHeaderLen || len(tcp) < dataOff+dnsTCPLenPrefix {
+		return nil, false
+	}
+
+	payload := tcp[dataOff:]
+	msgLen := int(binary.BigEndian.Uint16(payload[:dnsTCPLenPrefix]))
+	payload = payload[dnsTCPLenPrefix:]
+	if msgLen == 0 || len(payload) < msgLen {
+		return nil, false
+	}
+
+	msg := &dns.Msg{}
+	err := msg.Unpack(payload[:msgLen])
+	if err != nil || msg.Response || len(msg.Question) != 1 {
+		return nil, false
+	}
+
+	return &dnsQuery{
+		client: netip.AddrPortFrom(src, binary.BigEndian.Uint16(tcp[0:2])),
+		server: netip.AddrPortFrom(dst, binary.BigEndian.Uint16(tcp[2:4])),
+		msg:    msg,
+		tcp: &dnsTCPMeta{
+			seq:        binary.BigEndian.Uint32(tcp[4:8]),
+			payloadLen: len(tcp) - dataOff,
+		},
+	}, true
+}
+
+// nodataResponse returns the response that answers q with an empty successful
+// response, or nil if the message cannot be built.
 func nodataResponse(q *dnsQuery) (pkt []byte) {
 	resp := (&dns.Msg{}).SetReply(q.msg)
 	resp.Rcode = dns.RcodeSuccess
@@ -122,6 +198,20 @@ func nodataResponse(q *dnsQuery) (pkt []byte) {
 	data, err := resp.Pack()
 	if err != nil {
 		return nil
+	}
+
+	if q.tcp != nil {
+		// The answer starts after the bytes the query occupied and
+		// acknowledges its first one, see RFC 9293.
+		return buildDNSDatagramTCP6(
+			q.server.Addr(),
+			q.client.Addr(),
+			q.server.Port(),
+			q.client.Port(),
+			q.tcp.seq+uint32(q.tcp.payloadLen),
+			q.tcp.seq+1,
+			data,
+		)
 	}
 
 	return buildDNSDatagram(q.server.Addr(), q.client.Addr(), q.server.Port(), q.client.Port(), data)
@@ -237,6 +327,61 @@ func buildDNSDatagram6(
 	}
 
 	binary.BigEndian.PutUint16(header[6:8], sum)
+
+	return pkt
+}
+
+// buildDNSDatagramTCP6 returns the IPv6 TCP segment with the given sequence
+// and acknowledgement numbers that carries the length-prefixed DNS message,
+// see RFC 1035 section 4.2.2.  src and dst must be IPv6 addresses.
+func buildDNSDatagramTCP6(
+	src, dst netip.Addr,
+	srcPort, dstPort uint16,
+	seq, ack uint32,
+	msg []byte,
+) (pkt []byte) {
+	src16, dst16 := src.As16(), dst.As16()
+
+	payloadLen := dnsTCPLenPrefix + len(msg)
+	tcpLen := tcpHeaderLen + payloadLen
+	pkt = make([]byte, 0, dnsIPv6HeaderLen+tcpLen)
+	pkt = appendIPv6HeaderProto(pkt, src16[:], dst16[:], unix.IPPROTO_TCP, tcpLen)
+
+	tcpStart := len(pkt)
+	pkt = binary.BigEndian.AppendUint16(pkt, srcPort)
+	pkt = binary.BigEndian.AppendUint16(pkt, dstPort)
+	pkt = binary.BigEndian.AppendUint32(pkt, seq)
+	pkt = binary.BigEndian.AppendUint32(pkt, ack)
+	// The data offset of five 32-bit words, no reserved bits, and the flags.
+	pkt = append(pkt, byte(tcpHeaderLen/4)<<4, tcpFlagPSH|tcpFlagACK)
+	pkt = binary.BigEndian.AppendUint16(pkt, 0xffff)
+	// The checksum, filled in below, and the urgent pointer.
+	pkt = binary.BigEndian.AppendUint16(pkt, 0)
+	pkt = binary.BigEndian.AppendUint16(pkt, 0)
+	// The two-byte message length that precedes the message itself.
+	pkt = binary.BigEndian.AppendUint16(pkt, uint16(len(msg)))
+	pkt = append(pkt, msg...)
+
+	header := pkt[tcpStart:]
+
+	// The upper-layer packet length of the pseudo header, see RFC 8200.
+	length := make([]byte, 4)
+	binary.BigEndian.PutUint32(length, uint32(tcpLen))
+
+	cs := newChecksummer()
+	cs.add(src16[:])
+	cs.add(dst16[:])
+	cs.add(length)
+	cs.add([]byte{0, 0, 0, unix.IPPROTO_TCP})
+	cs.add(header)
+
+	sum := cs.value()
+	if sum == 0 {
+		// Zero means "no checksum", which TCP does not allow.
+		sum = 0xffff
+	}
+
+	binary.BigEndian.PutUint16(header[16:18], sum)
 
 	return pkt
 }
