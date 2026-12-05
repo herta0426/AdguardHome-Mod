@@ -87,6 +87,9 @@ dns:
   bogus_nxdomain: []
   aaaa_disabled: false
   enable_dnssec: true
+  # 出站剥掉 HTTPS 记录里的 ech 参数（SvcParamKey=5）。开着时客户端拿不到 ECH
+  # 配置，只能走明文 SNI，SNI 过滤才看得见它要连的域名；关掉则保留上游原样。
+  strip_ech: true
   edns_client_subnet:
     custom_ip: ""
     enabled: false

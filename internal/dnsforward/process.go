@@ -389,7 +389,7 @@ func (s *Server) processFilteringAfterResponse(
 	l.DebugContext(ctx, "started processing filtering after response")
 	defer l.DebugContext(ctx, "finished processing filtering after response")
 
-	if pctx := dctx.proxyCtx; pctx != nil && pctx.Res != nil {
+	if pctx := dctx.proxyCtx; pctx != nil && pctx.Res != nil && s.conf.StripECH {
 		if stripECH(pctx.Res) {
 			l.DebugContext(ctx, "stripped the ech parameter from the response")
 		}
