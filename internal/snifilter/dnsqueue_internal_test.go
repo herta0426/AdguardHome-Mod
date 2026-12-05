@@ -13,6 +13,29 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// testNODATA builds the response the way the DNS server does it.
+type testNODATA struct{}
+
+// NewMsgNODATA implements the [nodataMaker] interface.
+func (testNODATA) NewMsgNODATA(req *dns.Msg) (resp *dns.Msg) {
+	resp = (&dns.Msg{}).SetReply(req)
+	resp.Rcode = dns.RcodeSuccess
+	resp.Answer = nil
+	resp.Ns = nil
+	resp.Extra = nil
+
+	return resp
+}
+
+// newTestQueue returns a queue that answers through testNODATA.
+func newTestQueue() (q *DNSQueue) {
+	return &DNSQueue{
+		nodata: testNODATA{},
+		raw4:   -1,
+		raw6:   -1,
+	}
+}
+
 // buildTestQuery returns the raw UDP datagram of a query for host, built for
 // the family of client and server.
 func buildTestQuery(
@@ -105,7 +128,7 @@ func TestNodataResponse(t *testing.T) {
 		query, ok := parseDNSQuery(buildTestQuery(t, "blocked.example", dns.TypeAAAA, v6Client, v6Server))
 		require.True(t, ok)
 
-		resp := nodataResponse(query)
+		resp := newTestQueue().nodataResponse(query)
 		require.NotNil(t, resp)
 
 		assert.Equal(t, byte(6), resp[0]>>4)
@@ -131,7 +154,7 @@ func TestNodataResponse(t *testing.T) {
 		query, ok := parseDNSQuery(buildTestQuery(t, "blocked.example", dns.TypeA, v4Client, v4Server))
 		require.True(t, ok)
 
-		resp := nodataResponse(query)
+		resp := newTestQueue().nodataResponse(query)
 		require.NotNil(t, resp)
 
 		assert.Equal(t, byte(4), resp[0]>>4)
@@ -381,7 +404,7 @@ func TestNodataResponseTCP(t *testing.T) {
 	query, ok := parseDNSQuery(pkt)
 	require.True(t, ok)
 
-	resp := nodataResponse(query)
+	resp := newTestQueue().nodataResponse(query)
 	require.NotNil(t, resp)
 
 	// The response goes from the server to the client over TCP.

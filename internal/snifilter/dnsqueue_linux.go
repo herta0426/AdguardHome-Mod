@@ -186,35 +186,51 @@ func parseDNSQueryTCP6(pkt []byte, src, dst netip.Addr) (q *dnsQuery, ok bool) {
 	}, true
 }
 
-// nodataResponse returns the response that answers q with an empty successful
-// response, or nil if the message cannot be built.
-func nodataResponse(q *dnsQuery) (pkt []byte) {
-	resp := (&dns.Msg{}).SetReply(q.msg)
-	resp.Rcode = dns.RcodeSuccess
-	resp.Answer = nil
-	resp.Ns = nil
-	resp.Extra = nil
+// nodataMaker builds the response to a query whose name matches the filtering
+// rules.  It's implemented by *dnsforward.Server, so that the answer is the
+// same one the DNS server itself would send, negative caching and all.
+type nodataMaker interface {
+	NewMsgNODATA(req *dns.Msg) (resp *dns.Msg)
+}
+
+// nodataResponse returns the response that answers q with the empty response of
+// the DNS server, or nil if the message cannot be built.
+func (q *DNSQueue) nodataResponse(query *dnsQuery) (pkt []byte) {
+	if q.nodata == nil {
+		return nil
+	}
+
+	resp := q.nodata.NewMsgNODATA(query.msg)
+	if resp == nil {
+		return nil
+	}
 
 	data, err := resp.Pack()
 	if err != nil {
 		return nil
 	}
 
-	if q.tcp != nil {
+	if query.tcp != nil {
 		// The answer starts after the bytes the query occupied and
 		// acknowledges its first one, see RFC 9293.
 		return buildDNSDatagramTCP6(
-			q.server.Addr(),
-			q.client.Addr(),
-			q.server.Port(),
-			q.client.Port(),
-			q.tcp.seq+uint32(q.tcp.payloadLen),
-			q.tcp.seq+1,
+			query.server.Addr(),
+			query.client.Addr(),
+			query.server.Port(),
+			query.client.Port(),
+			query.tcp.seq+uint32(query.tcp.payloadLen),
+			query.tcp.seq+1,
 			data,
 		)
 	}
 
-	return buildDNSDatagram(q.server.Addr(), q.client.Addr(), q.server.Port(), q.client.Port(), data)
+	return buildDNSDatagram(
+		query.server.Addr(),
+		query.client.Addr(),
+		query.server.Port(),
+		query.client.Port(),
+		data,
+	)
 }
 
 // buildDNSDatagram returns an IPv4 or IPv6 UDP datagram with the given
@@ -418,6 +434,10 @@ type DNSQueue struct {
 	// socket could not be opened.  It's protected by mu.
 	raw6 int
 
+	// nodata builds the response to a blocked query.  It's never nil for a
+	// queue created by [NewDNSQueue].
+	nodata nodataMaker
+
 	// nf is the netfilter queue.  It's protected by mu.
 	nf *nfqueue.Nfqueue
 
@@ -426,11 +446,17 @@ type DNSQueue struct {
 }
 
 // NewDNSQueue returns a new queue that answers the blocked DNS queries with an
-// empty response.  l and f must not be nil.
-func NewDNSQueue(l *slog.Logger, f *filtering.DNSFilter, queueNum uint16) (q *DNSQueue) {
+// empty response built by nodata.  l, f, and nodata must not be nil.
+func NewDNSQueue(
+	l *slog.Logger,
+	f *filtering.DNSFilter,
+	nodata nodataMaker,
+	queueNum uint16,
+) (q *DNSQueue) {
 	return &DNSQueue{
 		logger:   l,
 		filter:   f,
+		nodata:   nodata,
 		raw4:     -1,
 		raw6:     -1,
 		queueNum: queueNum,
@@ -567,7 +593,7 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 
 	query, ok := parseDNSQuery(*a.Payload)
 	if ok && q.isBlocked(query) {
-		if pkt := nodataResponse(query); pkt != nil && q.send(pkt, query.client.Addr()) {
+		if pkt := q.nodataResponse(query); pkt != nil && q.send(pkt, query.client.Addr()) {
 			verdict = nfqueue.NfDrop
 		}
 	}

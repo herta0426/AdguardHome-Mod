@@ -227,7 +227,12 @@ func startSNIFilterLocked(
 	globalContext.sniFilter = sni
 
 	if num := config.SNIFilter.DNSQueueNum; num != 0 {
-		queue := snifilter.NewDNSQueue(l.With(slogutil.KeyPrefix, "dnsqueue"), dnsFilter, num)
+		queue := snifilter.NewDNSQueue(
+			l.With(slogutil.KeyPrefix, "dnsqueue"),
+			dnsFilter,
+			globalContext.dnsServer,
+			num,
+		)
 
 		err = queue.Start(ctx)
 		if err != nil {
