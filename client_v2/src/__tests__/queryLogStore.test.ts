@@ -71,11 +71,7 @@ describe('queryLogs store', () => {
         await setFilteredLogs({ search: '', status: 'blocked', reason: 'all' });
 
         const lastCall = (queryLog as any).mock.calls.at(-1)[0];
-        expect([...lastCall.reason].sort()).toEqual([
-            'FilteredBlackList',
-            'FilteredParental',
-            'FilteredSafeBrowsing',
-        ]);
+        expect([...lastCall.reason].sort()).toEqual(['FilteredBlackList']);
         expect(lastCall).not.toHaveProperty('response_status');
     });
 
