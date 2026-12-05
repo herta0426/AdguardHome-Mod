@@ -514,6 +514,7 @@ var config = &configuration{
 		QueueNum:    defaultSNIQueueNum,
 		DNSQueueNum: 0,
 		Ports:       []uint16{443, 8443},
+		HTTPPorts:   []uint16{80},
 	},
 	OSConfig:      &osConfig{},
 	SchemaVersion: configmigrate.LastSchemaVersion,

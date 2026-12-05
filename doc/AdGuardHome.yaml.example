@@ -208,22 +208,23 @@ filtering:
 #
 # 键的顺序与程序写回配置时一致。
 sni_filter:
-  # 要检查的 TCP 端口。
+  # 要检查 TLS 的 TCP 端口。
   ports:
     - 443
     - 8443
+  # 要检查明文 HTTP 的 TCP 端口：按请求头里的 Host 判定，和 TLS 的 SNI 用同一套
+  # 过滤规则。留空则不看明文 HTTP。
+  http_ports:
+    - 80
   # NFQUEUE 队列号，别用 0（最容易和别的工具撞车）。
   queue_num: 7
-  # HTTP/3 走 UDP 443，SNI 是加密的，拦不住。打开这一项会 REJECT 掉 UDP 443，
-  # 逼客户端回退到 TCP，代价是没有 HTTP/3。
-  drop_quic: false
   # AdGuardHome 不碰 iptables：它只开 NFQUEUE、读包、发 RST，把包送进队列的规则
   # 由外部脚本安装、清理——例如 Magisk 模块的 iptables.sh（端口在模块自己的
   # config.prop 里，队列号从这里读）。外部脚本必须带 --queue-bypass，否则
   # AdGuardHome 没跑时 443 会卡住。
   #
-  # ports 会被 AdGuardHome 用来做快速短路：只有目的端口在列表里的包才会进入解析。
-  # drop_quic 只是对规则应有的样子做描述，AdGuardHome 自己不据此安装规则。
+  # ports 与 http_ports 会被 AdGuardHome 用来做快速短路：只有目的端口在列表里的
+  # 包才会进入解析。
   #
   # 「哪些进程要被接管」不再由这里配置：内核态用 iptables -m owner 判定，模块脚本
   # 通常对 root（AGH 自己）放行、对其它 UID 接管。旧配置里的 uids 键会被静默忽略。
