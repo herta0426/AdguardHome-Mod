@@ -8,9 +8,9 @@
 
 ### 新增
 
+- **出站剥 ECH**（`dns.strip_ech`，默认 `true`）：上游回来的 HTTPS 记录里若带 `ech` 参数（SvcParamKey=5），在写给客户端之前摘掉；`alpn`、地址提示等其它参数不动。开着时客户端拿不到 ECH 配置，只能走明文 SNI，SNI 过滤因此看得见它要连的域名；关掉则原样透传，客户端可以继续用 ECH，代价是那类连接对 SNI 过滤不可见。
 - **明文 HTTP 的 Host 拦截**（`internal/snifilter/host.go`、`sni_filter.http_ports`）：SNI 只能看见 TLS 连接，直连 IP 的明文 HTTP 请求没有 SNI，却被 Host 头暴露。现在 `http_ports`（默认 `[80]`）里的连接改按请求头判定：解析请求行与 `Host:` 头（大小写不敏感、去掉端口、IPv6 字面量保留方括号），命中规则同样注入 RST 并写进查询日志。判定与 TLS 连接共用同一套过滤规则，「撤掉 IP 层拦截、只按域名判决」这条路因此才成立。数据不够时返回「需要更多」，等下一个 TCP 段再判。
 - `doc/AdGuardHome.yaml.example`：补上 `http_ports`，并去掉已删除的 `drop_quic` 说明。
-
 - **强力模式**（`filtering.blocking_mode: strong`）：被拦截的域名回**空解析（NODATA）**，同时对命中规则的 TLS 连接注入 RST。也就是把上面那条 SNI 阻断与 DNS 拦截合成一个开关：应用自己走 DoH（443 端口）或直连 IP 时本来绕过 DNS 过滤，现在也会被 RST 断掉。选这个模式会自动启用 SNI 过滤——`sni_filter` 段里已经没有 `enabled` 键，代码里也没有因为配置没开而跳过注册的路径；在界面里切换时，DNS 那一半立刻生效，RST 那一半会在配置保存时同步启停，不用重启。实现见 `internal/dnsforward/msg.go` 的 `BlockingModeStrong` 分支与 `internal/home/dns.go` 的 `syncSNIFilter`。
 - **SNI 拦截加固**（`internal/snifilter/`）：NFQUEUE 回调新增**快速短路**——只做纯字节比对，非 ClientHello 包零分配、不写日志地立刻放行，只有可能带 SNI 的包才进连接表；包结构与握手缓冲用 `sync.Pool` 复用。**删除 `sni_filter.enabled`**：strong 模式下无条件注册队列，配置与代码里都不再有「因为没开而跳过注册」的路径。新增**队列丢失自愈**：用 `epoll` 监听 netlink socket 的 `EPOLLHUP`/`EPOLLERR`（不可用时退回 `poll`），内核断开队列时立刻重建并重新注册，事件驱动、不轮询。
 - **SNI 进查询日志**：每条解析出 SNI 的 TLS 连接都会写进查询日志，放行的也写——域名就是 SNI，能看到实际连了哪些域名。记录的原因与 DNS 查询分开：被拦的是 `FilteredSNI`（界面显示「已阻止（SNI）」），放行的是 `NotFilteredSNI`（界面显示「已处理（SNI）」），两者都带上命中的规则——命中允许规则的 TLS 连接虽然不再显示成「允许项」，规则本身仍写在详情里。这样一眼就能分辨哪些行是 TLS 连接、哪些是 DNS 查询；接口侧也可以用 `reason=12`（被拦）与 `reason=13`（放行）单独筛。SNI 记录还带**连接的目标地址**（`destination`，形如 `192.0.2.1:443`），补上 DNS 查询本来就没有的那一维——DNS 侧只知道域名，不知道应用最终连到哪个 IP，分析时有用。两者在查询日志里归入独立的「SNI」状态筛选，见下文的「查询日志新增「SNI」状态分类」。主日志不再逐条打印 SNI，只在启动、停止与出错时写。
