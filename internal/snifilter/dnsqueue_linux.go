@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	// dnsIPv4HeaderLen is the length of the minimal IPv4 header, see RFC 791.
+	dnsIPv4HeaderLen = 20
+
 	// dnsIPv6HeaderLen is the length of the IPv6 header, see RFC 8200.
 	dnsIPv6HeaderLen = 40
 
@@ -43,17 +46,54 @@ type dnsQuery struct {
 // parseDNSQuery parses pkt, an IPv6 UDP datagram that carries a DNS query.  ok
 // is false if pkt is anything else, including a DNS response.
 func parseDNSQuery(pkt []byte) (q *dnsQuery, ok bool) {
-	if len(pkt) < dnsIPv6HeaderLen+dnsUDPHeaderLen {
+	if len(pkt) < dnsIPv4HeaderLen+dnsUDPHeaderLen {
 		return nil, false
 	}
 
-	if pkt[0]>>4 != 6 || pkt[6] != unix.IPPROTO_UDP {
+	var (
+		udp      []byte
+		src, dst netip.Addr
+		hdrLen   int
+	)
+
+	switch pkt[0] >> 4 {
+	case 4:
+		hdrLen = int(pkt[0]&0x0f) * 4
+		if hdrLen < dnsIPv4HeaderLen || len(pkt) < hdrLen+dnsUDPHeaderLen {
+			return nil, false
+		}
+
+		if pkt[9] != unix.IPPROTO_UDP {
+			return nil, false
+		}
+
+		// A non-first fragment carries no UDP header.
+		if binary.BigEndian.Uint16(pkt[6:8])&0x1fff != 0 {
+			return nil, false
+		}
+
+		udp = pkt[hdrLen:]
+		src = netip.AddrFrom4([4]byte(pkt[12:16]))
+		dst = netip.AddrFrom4([4]byte(pkt[16:20]))
+	case 6:
+		hdrLen = dnsIPv6HeaderLen
+		if len(pkt) < hdrLen+dnsUDPHeaderLen {
+			return nil, false
+		}
+
+		if pkt[6] != unix.IPPROTO_UDP {
+			return nil, false
+		}
+
+		udp = pkt[hdrLen:]
+		src = netip.AddrFrom16([16]byte(pkt[8:24]))
+		dst = netip.AddrFrom16([16]byte(pkt[24:40]))
+	default:
 		return nil, false
 	}
 
-	udp := pkt[dnsIPv6HeaderLen:]
 	length := int(binary.BigEndian.Uint16(udp[4:6]))
-	if length < dnsUDPHeaderLen || dnsIPv6HeaderLen+length > len(pkt) {
+	if length < dnsUDPHeaderLen || len(udp) < length {
 		return nil, false
 	}
 
@@ -63,9 +103,6 @@ func parseDNSQuery(pkt []byte) (q *dnsQuery, ok bool) {
 		return nil, false
 	}
 
-	src := netip.AddrFrom16([16]byte(pkt[8:24]))
-	dst := netip.AddrFrom16([16]byte(pkt[24:40]))
-
 	return &dnsQuery{
 		client: netip.AddrPortFrom(src, binary.BigEndian.Uint16(udp[0:2])),
 		server: netip.AddrPortFrom(dst, binary.BigEndian.Uint16(udp[2:4])),
@@ -73,7 +110,7 @@ func parseDNSQuery(pkt []byte) (q *dnsQuery, ok bool) {
 	}, true
 }
 
-// nodataResponse returns the IPv6 UDP datagram that answers q with an empty
+// nodataResponse returns the UDP datagram that answers q with an empty
 // successful response, or nil if the message cannot be built.
 func nodataResponse(q *dnsQuery) (pkt []byte) {
 	resp := (&dns.Msg{}).SetReply(q.msg)
@@ -87,7 +124,80 @@ func nodataResponse(q *dnsQuery) (pkt []byte) {
 		return nil
 	}
 
-	return buildDNSDatagram6(q.server.Addr(), q.client.Addr(), q.server.Port(), q.client.Port(), data)
+	return buildDNSDatagram(q.server.Addr(), q.client.Addr(), q.server.Port(), q.client.Port(), data)
+}
+
+// buildDNSDatagram returns an IPv4 or IPv6 UDP datagram with the given
+// endpoints and payload, with the checksum filled in.
+func buildDNSDatagram(
+	src, dst netip.Addr,
+	srcPort, dstPort uint16,
+	payload []byte,
+) (pkt []byte) {
+	if src.Is4() {
+		return buildDNSDatagram4(src, dst, srcPort, dstPort, payload)
+	}
+
+	return buildDNSDatagram6(src, dst, srcPort, dstPort, payload)
+}
+
+// buildDNSDatagram4 returns an IPv4 UDP datagram with the given endpoints and
+// payload, with the checksum filled in.  src and dst must be IPv4 addresses.
+func buildDNSDatagram4(
+	src, dst netip.Addr,
+	srcPort, dstPort uint16,
+	payload []byte,
+) (pkt []byte) {
+	src4, dst4 := src.As4(), dst.As4()
+
+	udpLen := dnsUDPHeaderLen + len(payload)
+	pkt = make([]byte, 0, dnsIPv4HeaderLen+udpLen)
+
+	// Version, IHL, DSCP, and ECN.
+	pkt = append(pkt, 0x45, 0)
+	pkt = binary.BigEndian.AppendUint16(pkt, uint16(dnsIPv4HeaderLen+udpLen))
+	// Identification.
+	pkt = binary.BigEndian.AppendUint16(pkt, 0)
+	// The don't-fragment flag.
+	pkt = binary.BigEndian.AppendUint16(pkt, 0x4000)
+	// TTL and the protocol.
+	pkt = append(pkt, 64, unix.IPPROTO_UDP)
+	// The header checksum, which is filled in below.
+	pkt = binary.BigEndian.AppendUint16(pkt, 0)
+	pkt = append(pkt, src4[:]...)
+	pkt = append(pkt, dst4[:]...)
+
+	ipHeader := pkt[len(pkt)-dnsIPv4HeaderLen:]
+	ipCS := newChecksummer()
+	ipCS.add(ipHeader)
+	binary.BigEndian.PutUint16(ipHeader[10:12], ipCS.value())
+
+	udpStart := len(pkt)
+	pkt = binary.BigEndian.AppendUint16(pkt, srcPort)
+	pkt = binary.BigEndian.AppendUint16(pkt, dstPort)
+	pkt = binary.BigEndian.AppendUint16(pkt, uint16(udpLen))
+	// The checksum, filled in below.
+	pkt = binary.BigEndian.AppendUint16(pkt, 0)
+	pkt = append(pkt, payload...)
+
+	udp := pkt[udpStart:]
+	cs := newChecksummer()
+	cs.add(src4[:])
+	cs.add(dst4[:])
+	// The zero field and the protocol, see RFC 768.
+	cs.add([]byte{0, unix.IPPROTO_UDP})
+	cs.add([]byte{0, uint8(udpLen)})
+	cs.add(udp)
+
+	sum := cs.value()
+	if sum == 0 {
+		// Zero means "no checksum", see RFC 768.
+		sum = 0xffff
+	}
+
+	binary.BigEndian.PutUint16(udp[6:8], sum)
+
+	return pkt
 }
 
 // buildDNSDatagram6 returns an IPv6 UDP datagram with the given endpoints and
@@ -155,6 +265,10 @@ type DNSQueue struct {
 	logger *slog.Logger
 	filter *filtering.DNSFilter
 
+	// raw4 is the raw socket used to inject the IPv4 responses.  It's -1 when
+	// the socket could not be opened.  It's protected by mu.
+	raw4 int
+
 	// raw6 is the raw socket used to inject the responses.  It's -1 when the
 	// socket could not be opened.  It's protected by mu.
 	raw6 int
@@ -166,12 +280,13 @@ type DNSQueue struct {
 	queueNum uint16
 }
 
-// NewDNSQueue returns a new queue that answers the blocked IPv6 DNS queries
-// with an empty response.  l and f must not be nil.
+// NewDNSQueue returns a new queue that answers the blocked DNS queries with an
+// empty response.  l and f must not be nil.
 func NewDNSQueue(l *slog.Logger, f *filtering.DNSFilter, queueNum uint16) (q *DNSQueue) {
 	return &DNSQueue{
 		logger:   l,
 		filter:   f,
+		raw4:     -1,
 		raw6:     -1,
 		queueNum: queueNum,
 	}
@@ -180,21 +295,37 @@ func NewDNSQueue(l *slog.Logger, f *filtering.DNSFilter, queueNum uint16) (q *DN
 // Start opens the raw socket and the netfilter queue.  ctx must be canceled to
 // stop processing.
 func (q *DNSQueue) Start(ctx context.Context) (err error) {
-	raw6, err := unix.Socket(unix.AF_INET6, unix.SOCK_RAW, unix.IPPROTO_RAW)
-	if err != nil {
-		return fmt.Errorf("opening the raw ipv6 socket: %w", err)
+	raw4, err4 := unix.Socket(unix.AF_INET, unix.SOCK_RAW, unix.IPPROTO_RAW)
+	raw6, err6 := unix.Socket(unix.AF_INET6, unix.SOCK_RAW, unix.IPPROTO_RAW)
+	if err4 != nil && err6 != nil {
+		return fmt.Errorf("opening the raw sockets: v4: %w, v6: %w", err4, err6)
 	}
 
 	q.mu.Lock()
-	q.raw6 = raw6
+	if err4 == nil {
+		q.raw4 = raw4
+	}
+	if err6 == nil {
+		q.raw6 = raw6
+	}
 	q.mu.Unlock()
+
+	if err4 != nil {
+		q.logger.DebugContext(ctx, "opening the raw ipv4 socket", slogutil.KeyError, err4)
+	}
+
+	if err6 != nil {
+		q.logger.DebugContext(ctx, "opening the raw ipv6 socket", slogutil.KeyError, err6)
+	}
 
 	conf := &nfqueue.Config{
 		NfQueue:      q.queueNum,
 		MaxPacketLen: dnsQueueCopyRange,
 		MaxQueueLen:  maxQueueLen,
 		Copymode:     nfqueue.NfQnlCopyPacket,
-		AfFamily:     unix.AF_INET6,
+		// The kernel does not route by the family of the queue anymore, so
+		// the packets of both families arrive into the same queue.
+		AfFamily:     unix.AF_UNSPEC,
 		ReadTimeout:  queueReadTimeout,
 		WriteTimeout: queueWriteTimeout,
 	}
@@ -264,18 +395,20 @@ func (q *DNSQueue) Shutdown() {
 	q.closeRaw()
 }
 
-// closeRaw closes the raw socket if it's open.
+// closeRaw closes the raw sockets if they are open.
 func (q *DNSQueue) closeRaw() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	if q.raw6 >= 0 {
-		closeErr := unix.Close(q.raw6)
-		if closeErr != nil {
-			q.logger.Debug("closing the raw ipv6 socket", slogutil.KeyError, closeErr)
-		}
+	for _, fd := range []*int{&q.raw4, &q.raw6} {
+		if *fd >= 0 {
+			closeErr := unix.Close(*fd)
+			if closeErr != nil {
+				q.logger.Debug("closing the raw socket", slogutil.KeyError, closeErr)
+			}
 
-		q.raw6 = -1
+			*fd = -1
+		}
 	}
 }
 
@@ -332,17 +465,24 @@ func (q *DNSQueue) isBlocked(query *dnsQuery) (blocked bool) {
 
 // send injects pkt towards to and reports whether it was sent.
 func (q *DNSQueue) send(pkt []byte, to netip.Addr) (ok bool) {
-	addr := to.As16()
-
 	q.mu.Lock()
-	raw6 := q.raw6
+	fd := q.raw6
+	if to.Is4() {
+		fd = q.raw4
+	}
 	q.mu.Unlock()
 
-	if raw6 < 0 {
+	if fd < 0 {
 		return false
 	}
 
-	err := unix.Sendto(raw6, pkt, 0, &unix.SockaddrInet6{Addr: addr})
+	var err error
+	if to.Is4() {
+		err = unix.Sendto(fd, pkt, 0, &unix.SockaddrInet4{Addr: to.As4()})
+	} else {
+		err = unix.Sendto(fd, pkt, 0, &unix.SockaddrInet6{Addr: to.As16()})
+	}
+
 	if err != nil {
 		q.logger.Debug(
 			"injecting the dns response",
