@@ -202,6 +202,8 @@
   "dns_disallowed_domains_label": "禁止的網域，每行一個",
   "dns_dnssec": "DNSSEC",
   "dns_dnssec_desc": "在傳出 DNS 查詢中新增 DNSSEC 旗標並檢查結果。需要支援 DNSSEC 的解析器。",
+  "dns_strip_ech": "剝離 ECH",
+  "dns_strip_ech_desc": "從 HTTPS 記錄中移除 ECH 設定，讓用戶端以明文傳送伺服器名稱，SNI 過濾才能看到它。關閉後用戶端可以繼續使用加密用戶端問候（ECH）。",
   "dns_edns_client_subnet": "EDNS 用戶端子網路",
   "dns_edns_client_subnet_desc": "向上游請求新增 EDNS Client Subnet (ECS) 資料，並在查詢紀錄中記錄 ECS 值。",
   "dns_edns_custom_label": "EDNS 的自訂 IP 位址",

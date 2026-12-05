@@ -1259,6 +1259,11 @@
           'type': 'boolean'
         'dnssec_enabled':
           'type': 'boolean'
+        'strip_ech':
+          'type': 'boolean'
+          'description': |
+            Whether the `ech` service parameter is removed from the HTTPS
+            records of the upstream responses.
         'cache_size':
           'type': 'integer'
         'cache_ttl_min':

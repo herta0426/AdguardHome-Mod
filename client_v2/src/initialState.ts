@@ -331,6 +331,7 @@ export const initialState: RootState = {
         edns_cs_enabled: false,
         disable_ipv6: false,
         dnssec_enabled: false,
+        strip_ech: false,
         upstream_dns_file: '',
         upstream_dns: '',
         fallback_dns: '',

@@ -202,6 +202,8 @@
   "dns_disallowed_domains_label": "禁止的域名，每行一个",
   "dns_dnssec": "DNSSEC",
   "dns_dnssec_desc": "在出站 DNS 查询中添加 DNSSEC 标志并检查结果。需要支持 DNSSEC 的解析器。",
+  "dns_strip_ech": "剥离 ECH",
+  "dns_strip_ech_desc": "从 HTTPS 记录中移除 ECH 配置，让客户端以明文发送服务器名称，SNI 过滤才能看到它。关闭后客户端可以继续使用加密客户端问候（ECH）。",
   "dns_edns_client_subnet": "EDNS 客户端子网",
   "dns_edns_client_subnet_desc": "向上游请求添加 EDNS Client Subnet (ECS) 数据，并在查询日志中记录 ECS 值。",
   "dns_edns_custom_label": "EDNS 的自定义 IP 地址",

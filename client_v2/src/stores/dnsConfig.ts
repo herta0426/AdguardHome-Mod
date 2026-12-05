@@ -20,6 +20,7 @@ type DnsConfigState = {
     edns_cs_enabled: boolean;
     disable_ipv6: boolean;
     dnssec_enabled: boolean;
+    strip_ech: boolean;
     upstream_dns_file: string;
     upstream_dns: string;
     fallback_dns: string;
@@ -57,6 +58,7 @@ const initialState: DnsConfigState = {
     edns_cs_enabled: false,
     disable_ipv6: false,
     dnssec_enabled: false,
+    strip_ech: false,
     upstream_dns_file: '',
     upstream_dns: '',
     fallback_dns: '',
@@ -153,6 +155,9 @@ export const toggleResolveClients = () =>
 /** Toggles `dnssec_enabled`. Used by ServerConfig Section 2, Row 7. */
 export const toggleDnssecEnabled = () =>
     saveToggle(() => ({ dnssec_enabled: !state.dnssec_enabled }));
+
+/** Toggles `strip_ech`. Used by ServerConfig Section 2. */
+export const toggleStripECH = () => saveToggle(() => ({ strip_ech: !state.strip_ech }));
 
 /** Toggles `disable_ipv6` (inverted in UI). Used by ServerConfig Section 2, Row 8. */
 export const toggleDisableIPv6 = () => saveToggle(() => ({ disable_ipv6: !state.disable_ipv6 }));

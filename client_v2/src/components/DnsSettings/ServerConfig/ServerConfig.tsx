@@ -6,6 +6,7 @@ import {
     toggleDnssecEnabled,
     toggleDisableIPv6,
     toggleEdnsCsEnabled,
+    toggleStripECH,
 } from 'panel/stores/dnsConfig';
 import intl from 'panel/common/intl';
 import { SettingRow } from 'panel/common/ui/SettingRow';
@@ -45,6 +46,7 @@ export const ServerConfig = () => {
         () => dnsConfigState.dnssec_enabled,
         processing,
     );
+    const [stripECH, setStripECH] = useSwitchState(() => dnsConfigState.strip_ech, processing);
     const [ipv6Resolution, setIpv6Resolution] = useSwitchState(
         () => !dnsConfigState.disable_ipv6,
         processing,
@@ -58,6 +60,11 @@ export const ServerConfig = () => {
     const handleDnssecToggle = (checked: boolean) => {
         setDnssecEnabled(checked);
         toggleDnssecEnabled();
+    };
+
+    const handleStripECHToggle = (checked: boolean) => {
+        setStripECH(checked);
+        toggleStripECH();
     };
 
     const handleIpv6ResolutionToggle = (checked: boolean) => {
@@ -138,6 +145,15 @@ export const ServerConfig = () => {
                 description={intl.getMessage('dns_dnssec_desc')}
                 checked={dnssecEnabled()}
                 onChange={handleDnssecToggle}
+            />
+
+            <SettingRow
+                variant="switch"
+                id="strip_ech"
+                title={intl.getMessage('dns_strip_ech')}
+                description={intl.getMessage('dns_strip_ech_desc')}
+                checked={stripECH()}
+                onChange={handleStripECHToggle}
             />
 
             <SettingRow

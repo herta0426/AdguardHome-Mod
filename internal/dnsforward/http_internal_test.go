@@ -221,6 +221,9 @@ func TestDNSForwardHTTP_handleSetConfig(t *testing.T) {
 		name:    "dnssec_enabled",
 		wantSet: "",
 	}, {
+		name:    "strip_ech",
+		wantSet: "",
+	}, {
 		name:    "cache_size",
 		wantSet: "",
 	}, {

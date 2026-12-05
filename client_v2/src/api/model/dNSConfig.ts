@@ -43,6 +43,11 @@ export interface DNSConfig {
     edns_cs_custom_ip?: string;
     disable_ipv6?: boolean;
     dnssec_enabled?: boolean;
+    /**
+     * Whether the `ech` service parameter is removed from the HTTPS records of the
+     * upstream responses.
+     */
+    strip_ech?: boolean;
     cache_size?: number;
     cache_ttl_min?: number;
     cache_ttl_max?: number;
