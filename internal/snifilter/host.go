@@ -95,8 +95,7 @@ func sniffHost(data []byte) (name string, err error) {
 }
 
 // crlf is the line terminator of the HTTP request head.
-var crlf = []byte("
-")
+var crlf = []byte("\r\n")
 
 // hostFromHeaderLine returns the value of the Host header if line is that
 // header.  The value is lowercased and stripped of the port.
