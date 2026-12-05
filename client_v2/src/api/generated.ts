@@ -25,7 +25,6 @@ import type {
     Login,
     MobileConfigDoHParams,
     MobileConfigDoTParams,
-    ParentalStatus200,
     ProfileInfo,
     QueryLog,
     QueryLogConfig,
@@ -36,7 +35,6 @@ import type {
     RewriteSettings,
     RewriteSettingsBody,
     RewriteUpdateBody,
-    SafebrowsingStatus200,
     ServerStatus,
     SetProtectionRequest,
     SetRulesRequest,
@@ -633,90 +631,6 @@ export const filteringCheckHost = async (
     });
 };
 
-export const getSafebrowsingEnableUrl = () => {
-    return `control/safebrowsing/enable`;
-};
-
-/**
- * @summary Enable safebrowsing
- */
-export const safebrowsingEnable = async (options?: RequestInit): Promise<void> => {
-    return customFetch<void>(getSafebrowsingEnableUrl(), {
-        ...options,
-        method: 'POST',
-    });
-};
-
-export const getSafebrowsingDisableUrl = () => {
-    return `control/safebrowsing/disable`;
-};
-
-/**
- * @summary Disable safebrowsing
- */
-export const safebrowsingDisable = async (options?: RequestInit): Promise<void> => {
-    return customFetch<void>(getSafebrowsingDisableUrl(), {
-        ...options,
-        method: 'POST',
-    });
-};
-
-export const getSafebrowsingStatusUrl = () => {
-    return `control/safebrowsing/status`;
-};
-
-/**
- * @summary Get safebrowsing status
- */
-export const safebrowsingStatus = async (options?: RequestInit): Promise<SafebrowsingStatus200> => {
-    return customFetch<SafebrowsingStatus200>(getSafebrowsingStatusUrl(), {
-        ...options,
-        method: 'GET',
-    });
-};
-
-export const getParentalEnableUrl = () => {
-    return `control/parental/enable`;
-};
-
-/**
- * @summary Enable parental filtering
- */
-export const parentalEnable = async (options?: RequestInit): Promise<void> => {
-    return customFetch<void>(getParentalEnableUrl(), {
-        ...options,
-        method: 'POST',
-    });
-};
-
-export const getParentalDisableUrl = () => {
-    return `control/parental/disable`;
-};
-
-/**
- * @summary Disable parental filtering
- */
-export const parentalDisable = async (options?: RequestInit): Promise<void> => {
-    return customFetch<void>(getParentalDisableUrl(), {
-        ...options,
-        method: 'POST',
-    });
-};
-
-export const getParentalStatusUrl = () => {
-    return `control/parental/status`;
-};
-
-/**
- * @summary Get parental filtering status
- */
-export const parentalStatus = async (options?: RequestInit): Promise<ParentalStatus200> => {
-    return customFetch<ParentalStatus200>(getParentalStatusUrl(), {
-        ...options,
-        method: 'GET',
-    });
-};
-
 export const getClientsStatusUrl = () => {
     return `control/clients`;
 };
@@ -730,7 +644,6 @@ export const clientsStatus = async (options?: RequestInit): Promise<Clients> => 
         method: 'GET',
     });
 };
-
 
 export const getClientsUpdateUrl = () => {
     return `control/clients/update`;

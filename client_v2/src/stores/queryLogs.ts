@@ -63,7 +63,7 @@ const [state, setState] = createStore<QueryLogsState>(initialState);
 
 /** Maps frontend status filter → exact backend reason strings */
 const STATUS_TO_REASONS: Record<string, string[]> = {
-    blocked: ['FilteredBlackList', 'FilteredSafeBrowsing', 'FilteredParental'],
+    blocked: ['FilteredBlackList'],
     rewritten: ['Rewrite', 'RewriteEtcHosts', 'RewriteRule'],
     processed: ['NotFilteredNotFound'],
     sni_blocked: ['FilteredSNI'],
@@ -76,8 +76,6 @@ const STATUS_TO_REASONS: Record<string, string[]> = {
 /** Maps frontend reason filter query → exact backend reason strings */
 const REASON_FILTER_TO_REASONS: Record<string, string[]> = {
     [QUERY_LOG_REASON_FILTER.BLOCKED_BY_FILTER.QUERY]: ['FilteredBlackList'],
-    [QUERY_LOG_REASON_FILTER.BLOCKED_BY_THREATS.QUERY]: ['FilteredSafeBrowsing'],
-    [QUERY_LOG_REASON_FILTER.BLOCKED_BY_PARENTAL_CONTROL.QUERY]: ['FilteredParental'],
     [QUERY_LOG_REASON_FILTER.DNS_REWRITES.QUERY]: ['Rewrite', 'RewriteEtcHosts', 'RewriteRule'],
 };
 

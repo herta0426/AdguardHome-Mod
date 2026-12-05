@@ -11,9 +11,6 @@ import {
     toggleBlockingForClient,
     BLOCK_ACTIONS,
 } from 'panel/stores/filtering';
-import { getClients } from 'panel/stores/dashboard';
-import { initSettings, toggleSetting } from 'panel/stores/settings';
-import { updateClient } from 'panel/stores/clients';
 import { updateRewrite, deleteRewrite, addRewrite, getRewritesList } from 'panel/stores/rewrites';
 import { addSuccessToast, createUndoToast } from 'panel/stores/toasts';
 import { openModal } from 'panel/stores/modals';
@@ -21,13 +18,7 @@ import { MODAL_TYPE, SPECIAL_FILTER_ID } from 'panel/helpers/constants';
 import { delay, splitByNewLine } from 'panel/helpers/helpers';
 import type { Client } from 'panel/initialState';
 
-import {
-    CLIENT_SCOPED_ACTIONS,
-    findMatchedRewrite,
-    findPersistentClient,
-    getEffectiveClientProtectionSettings,
-    getPrimaryRule,
-} from './helpers';
+import { findMatchedRewrite, getPrimaryRule } from './helpers';
 import {
     type CheckFormValues,
     type CheckResultData,
@@ -46,7 +37,6 @@ const RECHECK_DELAY_MS = 500;
 type UseUserRulesActionsParams = {
     checkResult: () => CheckResultData | null;
     filteringEnabled: () => boolean;
-    settingsList?: () => any;
     persistentClients: () => Client[];
     rewritesList: () => any;
     lastSubmittedCheck: () => CheckFormValues | null;
@@ -75,17 +65,6 @@ export const useUserRulesActions = (
         findMatchedRewrite(params.rewritesList(), params.checkResult()),
     );
 
-    const resolvedClient = createMemo(() =>
-        findPersistentClient(params.persistentClients(), params.lastSubmittedCheck()?.client),
-    );
-
-    const hiddenActionKinds = createMemo(() => {
-        if (!params.lastSubmittedCheck()?.client || resolvedClient()) {
-            return [];
-        }
-        return CLIENT_SCOPED_ACTIONS;
-    });
-
     const runWithClosedResult = async <T>(callback: () => Promise<T>): Promise<T> => {
         params.setIsResultVisible(false);
         return callback();
@@ -106,20 +85,6 @@ export const useUserRulesActions = (
         });
 
         params.setIsResultVisible(true);
-    };
-
-    const updateResolvedClient = async (transform: (client: Client) => Client | null) => {
-        const client = resolvedClient();
-        if (!client) {
-            return false;
-        }
-
-        const updatedClient = transform(client);
-        if (!updatedClient) {
-            return false;
-        }
-
-        return updateClient(client.name, updatedClient);
     };
 
     const performWithUndo = async (p: {
@@ -147,11 +112,6 @@ export const useUserRulesActions = (
 
             return true;
         });
-    };
-
-    const refreshSettingsAndClients = async () => {
-        await initSettings();
-        await getClients();
     };
 
     const handleRuleToggle = async (type: (typeof BLOCK_ACTIONS)[keyof typeof BLOCK_ACTIONS]) => {
@@ -190,78 +150,6 @@ export const useUserRulesActions = (
 
             await recheckCurrentTarget();
             return true;
-        });
-    };
-
-    const handleDisableSafeBrowsing = async () => {
-        const clientSnapshot = resolvedClient();
-        const filteringEnabled = params.filteringEnabled();
-        const settingsList = params.settingsList?.();
-        const lastCheck = params.lastSubmittedCheck();
-
-        await performWithUndo({
-            perform: () =>
-                lastCheck?.client
-                    ? updateResolvedClient((client) => {
-                          const effectiveSettings = getEffectiveClientProtectionSettings({
-                              client,
-                              globalFilteringEnabled: filteringEnabled,
-                              settingsList,
-                          });
-                          if (!effectiveSettings) return null;
-                          return {
-                              ...client,
-                              ...effectiveSettings,
-                              use_global_settings: false,
-                              safebrowsing_enabled: false,
-                          };
-                      })
-                    : toggleSetting('safebrowsing', true),
-            message: intl.getMessage('user_rules_browsing_security_disabled'),
-            undo: () =>
-                lastCheck?.client && clientSnapshot
-                    ? updateClient(clientSnapshot.name, {
-                          ...clientSnapshot,
-                          safebrowsing_enabled: true,
-                      })
-                    : toggleSetting('safebrowsing', false),
-            refresh: refreshSettingsAndClients,
-        });
-    };
-
-    const handleDisableParental = async () => {
-        const clientSnapshot = resolvedClient();
-        const filteringEnabled = params.filteringEnabled();
-        const settingsList = params.settingsList?.();
-        const lastCheck = params.lastSubmittedCheck();
-
-        await performWithUndo({
-            perform: () =>
-                lastCheck?.client
-                    ? updateResolvedClient((client) => {
-                          const effectiveSettings = getEffectiveClientProtectionSettings({
-                              client,
-                              globalFilteringEnabled: filteringEnabled,
-                              settingsList,
-                          });
-                          if (!effectiveSettings) return null;
-                          return {
-                              ...client,
-                              ...effectiveSettings,
-                              use_global_settings: false,
-                              parental_enabled: false,
-                          };
-                      })
-                    : toggleSetting('parental', true),
-            message: intl.getMessage('user_rules_parental_control_disabled'),
-            undo: () =>
-                lastCheck?.client && clientSnapshot
-                    ? updateClient(clientSnapshot.name, {
-                          ...clientSnapshot,
-                          parental_enabled: true,
-                      })
-                    : toggleSetting('parental', false),
-            refresh: refreshSettingsAndClients,
         });
     };
 
@@ -395,12 +283,6 @@ export const useUserRulesActions = (
             case 'block':
                 await handleRuleToggle(BLOCK_ACTIONS.BLOCK);
                 break;
-            case 'disable-parental':
-                await handleDisableParental();
-                break;
-            case 'disable-safebrowsing':
-                await handleDisableSafeBrowsing();
-                break;
             case 'disable-filter':
                 await handleDisableFilter();
                 break;
@@ -418,7 +300,7 @@ export const useUserRulesActions = (
         currentRewrite,
         setCurrentRewrite,
         matchedRewrite,
-        hiddenActionKinds,
+        hiddenActionKinds: () => [],
         handleAction,
         handleRewriteUpdate,
         handleRewriteDelete,

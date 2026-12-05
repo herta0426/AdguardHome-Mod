@@ -44,10 +44,8 @@ type Settings struct {
 	ClientIP   netip.Addr
 	ClientTags []string
 
-	ProtectionEnabled   bool
-	FilteringEnabled    bool
-	SafeBrowsingEnabled bool
-	ParentalEnabled     bool
+	ProtectionEnabled bool
+	FilteringEnabled  bool
 }
 
 // Resolver is the interface for net.Resolver to simplify testing.
@@ -66,12 +64,6 @@ type Config struct {
 
 	// BlockingIPv6 is the IP address to be returned for a blocked AAAA request.
 	BlockingIPv6 netip.Addr `yaml:"blocking_ipv6"`
-
-	// SafeBrowsingChecker is the safe browsing hash-prefix checker.
-	SafeBrowsingChecker Checker `yaml:"-"`
-
-	// ParentControl is the parental control hash-prefix checker.
-	ParentalControlChecker Checker `yaml:"-"`
 
 	// ApplyClientFiltering retrieves persistent client information using the
 	// ClientID or client IP address, and applies it to the filtering settings.
@@ -107,14 +99,6 @@ type Config struct {
 	// BlockingMode defines the way how blocked responses are constructed.
 	BlockingMode BlockingMode `yaml:"blocking_mode"`
 
-	// ParentalBlockHost is the IP (or domain name) which is used to respond to
-	// DNS requests blocked by parental control.
-	ParentalBlockHost string `yaml:"parental_block_host"`
-
-	// SafeBrowsingBlockHost is the IP (or domain name) which is used to respond
-	// to DNS requests blocked by safe-browsing.
-	SafeBrowsingBlockHost string `yaml:"safebrowsing_block_host"`
-
 	// Rewrites is a list of legacy DNS rewrite records.
 	Rewrites []*LegacyRewrite `yaml:"rewrites"`
 
@@ -135,8 +119,6 @@ type Config struct {
 	// not be equal to zero.
 	MaxHTTPSize datasize.ByteSize `yaml:"max_http_size"`
 
-	SafeBrowsingCacheSize uint `yaml:"safebrowsing_cache_size"` // (in bytes)
-	ParentalCacheSize     uint `yaml:"parental_cache_size"`     // (in bytes)
 	// TODO(a.garipov): Use timeutil.Duration
 	CacheTime uint `yaml:"cache_time"` // Element's TTL (in minutes)
 
@@ -162,9 +144,6 @@ type Config struct {
 
 	// RewritesEnabled indicates whether legacy rewrites are applied.
 	RewritesEnabled bool `yaml:"rewrites_enabled"`
-
-	ParentalEnabled     bool `yaml:"parental_enabled"`
-	SafeBrowsingEnabled bool `yaml:"safebrowsing_enabled"`
 
 	// ProtectionEnabled defines whether or not use any of filtering features.
 	ProtectionEnabled bool `yaml:"protection_enabled"`
@@ -200,20 +179,6 @@ const (
 	BlockingModeStrong BlockingMode = "strong"
 )
 
-// LookupStats store stats collected during safebrowsing or parental checks
-type LookupStats struct {
-	Requests   uint64 // number of HTTP requests that were sent
-	CacheHits  uint64 // number of lookups that didn't need HTTP requests
-	Pending    int64  // number of currently pending HTTP requests
-	PendingMax int64  // maximum number of pending HTTP requests
-}
-
-// Stats store LookupStats for safebrowsing and parental.
-type Stats struct {
-	Safebrowsing LookupStats
-	Parental     LookupStats
-}
-
 // Parameters to pass to filters-initializer goroutine
 type filtersInitializerParams struct {
 	allowFilters []Filter
@@ -223,12 +188,6 @@ type filtersInitializerParams struct {
 type hostChecker struct {
 	check func(host string, qtype uint16, setts *Settings) (res Result, err error)
 	name  string
-}
-
-// Checker is used for safe browsing or parental control hash-prefix filtering.
-type Checker interface {
-	// Check returns true if request for the host should be blocked.
-	Check(host string) (block bool, err error)
 }
 
 // DNSFilter matches hostnames and DNS requests against filtering rules.
@@ -247,12 +206,6 @@ type DNSFilter struct {
 
 	rulesStorageAllow    *filterlist.RuleStorage
 	filteringEngineAllow *urlfilter.DNSEngine
-
-	// safeBrowsingChecker is the safe browsing hash-prefix checker.
-	safeBrowsingChecker Checker
-
-	// parentalControl is the parental control hash-prefix checker.
-	parentalControlChecker Checker
 
 	// applyClientFiltering retrieves persistent client information using the
 	// ClientID or client IP address, and applies it to the filtering settings.
@@ -306,9 +259,7 @@ func (d *DNSFilter) Settings() (s *Settings) {
 	defer d.confMu.RUnlock()
 
 	return &Settings{
-		FilteringEnabled:    atomic.LoadUint32(&d.conf.enabled) != 0,
-		SafeBrowsingEnabled: d.conf.SafeBrowsingEnabled,
-		ParentalEnabled:     d.conf.ParentalEnabled,
+		FilteringEnabled: atomic.LoadUint32(&d.conf.enabled) != 0,
 	}
 }
 
@@ -458,16 +409,6 @@ func (d *DNSFilter) BlockedResponseTTL() (ttl uint32) {
 	return d.conf.BlockedResponseTTL
 }
 
-// SafeBrowsingBlockHost returns a host for safe browsing blocked responses.
-func (d *DNSFilter) SafeBrowsingBlockHost() (host string) {
-	return d.conf.SafeBrowsingBlockHost
-}
-
-// ParentalBlockHost returns a host for parental protection blocked responses.
-func (d *DNSFilter) ParentalBlockHost() (host string) {
-	return d.conf.ParentalBlockHost
-}
-
 // Matched returns true if any match at all was found regardless of
 // whether it was filtered or not.
 func (r Reason) Matched() bool {
@@ -479,8 +420,7 @@ func (d *DNSFilter) CheckHostRules(host string, rrtype uint16, setts *Settings) 
 	return d.matchHost(strings.ToLower(host), rrtype, setts)
 }
 
-// CheckHost tries to match the host against filtering rules, then safebrowsing
-// and parental control rules, if they are enabled.
+// CheckHost tries to match the host against the filtering rules.
 func (d *DNSFilter) CheckHost(
 	host string,
 	qtype uint16,
@@ -809,8 +749,7 @@ func hostResultForOtherQType(dnsres *urlfilter.DNSResult) (res Result) {
 	return Result{}
 }
 
-// matchHost is a low-level way to check only if host is filtered by rules,
-// skipping expensive safebrowsing and parental lookups.
+// matchHost is a low-level way to check only if host is filtered by rules.
 func (d *DNSFilter) matchHost(
 	host string,
 	rrtype uint16,
@@ -903,10 +842,8 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 		idGen:                  newIDGenerator(uint64(time.Now().Unix()), c.Logger),
 		bufPool:                syncutil.NewSlicePool[byte](rulelist.DefaultRuleBufSize),
 		refreshLock:            &sync.Mutex{},
-		safeBrowsingChecker:    c.SafeBrowsingChecker,
-		parentalControlChecker: c.ParentalControlChecker,
-		applyClientFiltering:   c.ApplyClientFiltering,
-		confMu:                 &sync.RWMutex{},
+		applyClientFiltering: c.ApplyClientFiltering,
+		confMu:               &sync.RWMutex{},
 	}
 
 	err = d.validateSafeFSPatterns(c.SafeFSPatterns)
@@ -921,12 +858,6 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 	}, {
 		check: d.matchHost,
 		name:  "filtering",
-	}, {
-		check: d.checkSafeBrowsing,
-		name:  "safe browsing",
-	}, {
-		check: d.checkParental,
-		name:  "parental",
 	}}
 
 	defer func() { err = errors.Annotate(err, "filtering: %w") }()
@@ -1042,76 +973,3 @@ func (d *DNSFilter) periodicallyRefreshFilters(ivl time.Duration) (nextIvl time.
 	return ivl
 }
 
-// Safe browsing and parental control methods.
-
-// TODO(a.garipov): Unify with checkParental.
-func (d *DNSFilter) checkSafeBrowsing(
-	host string,
-	_ uint16,
-	setts *Settings,
-) (res Result, err error) {
-	if !setts.ProtectionEnabled || !setts.SafeBrowsingEnabled {
-		return Result{}, nil
-	}
-
-	ctx := context.TODO()
-	if d.logger.Enabled(ctx, slogutil.LevelDebug) {
-		startTime := time.Now()
-		defer func() {
-			elapsed := time.Since(startTime)
-			d.logger.DebugContext(ctx, "safebrowsing lookup", "host", host, "elapsed", elapsed)
-		}()
-	}
-
-	res = Result{
-		Rules: []*ResultRule{{
-			Text:         "adguard-malware-shavar",
-			FilterListID: rulelist.APIIDSafeBrowsing,
-		}},
-		Reason:     FilteredSafeBrowsing,
-		IsFiltered: true,
-	}
-
-	block, err := d.safeBrowsingChecker.Check(host)
-	if !block || err != nil {
-		return Result{}, err
-	}
-
-	return res, nil
-}
-
-// TODO(a.garipov): Unify with checkSafeBrowsing.
-func (d *DNSFilter) checkParental(
-	host string,
-	_ uint16,
-	setts *Settings,
-) (res Result, err error) {
-	if !setts.ProtectionEnabled || !setts.ParentalEnabled {
-		return Result{}, nil
-	}
-
-	ctx := context.TODO()
-	if d.logger.Enabled(ctx, slogutil.LevelDebug) {
-		startTime := time.Now()
-		defer func() {
-			elapsed := time.Since(startTime)
-			d.logger.DebugContext(ctx, "parental lookup", "host", host, "elapsed", elapsed)
-		}()
-	}
-
-	res = Result{
-		Rules: []*ResultRule{{
-			Text:         "parental CATEGORY_BLACKLISTED",
-			FilterListID: rulelist.APIIDParentalControl,
-		}},
-		Reason:     FilteredParental,
-		IsFiltered: true,
-	}
-
-	block, err := d.parentalControlChecker.Check(host)
-	if !block || err != nil {
-		return Result{}, err
-	}
-
-	return res, nil
-}

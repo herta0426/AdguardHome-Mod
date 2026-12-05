@@ -126,8 +126,6 @@ func TestStatsCtx_FillCollectedStats_daily(t *testing.T) {
 
 	sum := make([][]uint64, resultLast)
 	sum[RFiltered] = make([]uint64, daysCount)
-	sum[RSafeBrowsing] = make([]uint64, daysCount)
-	sum[RParental] = make([]uint64, daysCount)
 
 	total := make([]uint64, daysCount)
 
@@ -137,13 +135,9 @@ func TestStatsCtx_FillCollectedStats_daily(t *testing.T) {
 		n := uint64(i)
 		nResult := make([]uint64, resultLast)
 		nResult[RFiltered] = n
-		nResult[RSafeBrowsing] = n
-		nResult[RParental] = n
 
 		day := i / 24
 		sum[RFiltered][day] += n
-		sum[RSafeBrowsing][day] += n
-		sum[RParental][day] += n
 
 		t := n * 3
 
@@ -164,8 +158,6 @@ func TestStatsCtx_FillCollectedStats_daily(t *testing.T) {
 
 	assert.Equal(t, timeUnits, data.TimeUnits)
 	assert.Equal(t, sum[RFiltered], data.BlockedFiltering)
-	assert.Equal(t, sum[RSafeBrowsing], data.ReplacedSafebrowsing)
-	assert.Equal(t, sum[RParental], data.ReplacedParental)
 	assert.Equal(t, total, data.DNSQueries)
 }
 

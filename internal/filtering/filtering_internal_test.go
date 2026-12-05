@@ -1,15 +1,12 @@
 package filtering
 
 import (
-	"bytes"
 	"cmp"
 	"fmt"
 	"net/netip"
 	"testing"
 	"time"
 
-	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
-	"github.com/AdguardTeam/AdGuardHome/internal/filtering/hashprefix"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -20,11 +17,6 @@ import (
 
 // testTimeout is a common timeout for tests.
 const testTimeout = 1 * time.Second
-
-const (
-	sbBlocked = "wmconvirus.narod.ru"
-	pcBlocked = "pornhub.com"
-)
 
 // testLogger is the common logger for tests.
 var testLogger = slogutil.NewDiscardLogger()
@@ -38,11 +30,7 @@ func newForTest(t testing.TB, c *Config, filters []Filter) (f *DNSFilter, setts 
 	}
 	if c != nil {
 		c.Logger = cmp.Or(c.Logger, testLogger)
-		c.SafeBrowsingCacheSize = 10000
-		c.ParentalCacheSize = 10000
 		c.CacheTime = 30
-		setts.SafeBrowsingEnabled = c.SafeBrowsingEnabled
-		setts.ParentalEnabled = c.ParentalEnabled
 	} else {
 		// It must not be nil.
 		c = &Config{
@@ -54,15 +42,6 @@ func newForTest(t testing.TB, c *Config, filters []Filter) (f *DNSFilter, setts 
 	require.NoError(t, err)
 
 	return f, setts
-}
-
-func newChecker(host string) Checker {
-	return hashprefix.New(&hashprefix.Config{
-		Logger:    testLogger,
-		CacheTime: 10,
-		CacheSize: 100000,
-		Upstream:  aghtest.NewBlockUpstream(host, true),
-	})
 }
 
 func (d *DNSFilter) checkMatch(tb testing.TB, hostname string, setts *Settings) {
@@ -170,87 +149,6 @@ func TestDNSFilter_CheckHost_hostRules(t *testing.T) {
 	assert.Equal(t, res.Rules[0].IP, netutil.IPv6Localhost())
 }
 
-// Safe Browsing.
-
-func TestSafeBrowsing(t *testing.T) {
-	logOutput := &bytes.Buffer{}
-	sbChecker := newChecker(sbBlocked)
-
-	d, setts := newForTest(t, &Config{
-		Logger: slogutil.New(&slogutil.Config{
-			Level:        slogutil.LevelDebug,
-			Output:       logOutput,
-			Format:       slogutil.FormatDefault,
-			AddTimestamp: false,
-		}),
-		SafeBrowsingEnabled: true,
-		SafeBrowsingChecker: sbChecker,
-	}, nil)
-	t.Cleanup(d.Close)
-
-	d.checkMatch(t, sbBlocked, setts)
-
-	require.Contains(t, logOutput.String(), fmt.Sprintf("safebrowsing lookup host=%s", sbBlocked))
-
-	d.checkMatch(t, "test."+sbBlocked, setts)
-	d.checkMatchEmpty(t, "yandex.ru", setts)
-	d.checkMatchEmpty(t, pcBlocked, setts)
-
-	// Cached result.
-	d.checkMatch(t, sbBlocked, setts)
-	d.checkMatchEmpty(t, pcBlocked, setts)
-}
-
-func TestParallelSB(t *testing.T) {
-	d, setts := newForTest(t, &Config{
-		SafeBrowsingEnabled: true,
-		SafeBrowsingChecker: newChecker(sbBlocked),
-	}, nil)
-	t.Cleanup(d.Close)
-
-	t.Run("group", func(t *testing.T) {
-		for i := range 100 {
-			t.Run(fmt.Sprintf("aaa%d", i), func(t *testing.T) {
-				t.Parallel()
-				d.checkMatch(t, sbBlocked, setts)
-				d.checkMatch(t, "test."+sbBlocked, setts)
-				d.checkMatchEmpty(t, "yandex.ru", setts)
-				d.checkMatchEmpty(t, pcBlocked, setts)
-			})
-		}
-	})
-}
-
-// Parental.
-
-func TestParentalControl(t *testing.T) {
-	logOutput := &bytes.Buffer{}
-
-	d, setts := newForTest(t, &Config{
-		Logger: slogutil.New(&slogutil.Config{
-			Level:        slogutil.LevelDebug,
-			Output:       logOutput,
-			Format:       slogutil.FormatDefault,
-			AddTimestamp: false,
-		}),
-		ParentalEnabled:        true,
-		ParentalControlChecker: newChecker(pcBlocked),
-	}, nil)
-	t.Cleanup(d.Close)
-
-	d.checkMatch(t, pcBlocked, setts)
-	require.Contains(t, logOutput.String(), fmt.Sprintf("parental lookup host=%s", pcBlocked))
-
-	d.checkMatch(t, "www."+pcBlocked, setts)
-	d.checkMatchEmpty(t, "www.yandex.ru", setts)
-	d.checkMatchEmpty(t, "yandex.ru", setts)
-	d.checkMatchEmpty(t, "api.jquery.com", setts)
-
-	// Test cached result.
-	d.checkMatch(t, pcBlocked, setts)
-	d.checkMatchEmpty(t, "yandex.ru", setts)
-}
-
 // Filtering.
 
 func TestMatching(t *testing.T) {
@@ -294,7 +192,7 @@ func TestMatching(t *testing.T) {
 	}, {
 		name:           "sanity",
 		rules:          "||doubleclick.net^",
-		host:           sbBlocked,
+		host:           "wmconvirus.narod.ru",
 		wantIsFiltered: false,
 		wantReason:     NotFilteredNotFound,
 		wantDNSType:    dns.TypeA,
@@ -594,19 +492,12 @@ func TestWhitelist(t *testing.T) {
 
 func applyClientSettings(setts *Settings) {
 	setts.FilteringEnabled = false
-	setts.ParentalEnabled = false
-	setts.SafeBrowsingEnabled = true
 }
 
 func TestClientSettings(t *testing.T) {
 	d, setts := newForTest(
 		t,
-		&Config{
-			ParentalEnabled:        true,
-			SafeBrowsingEnabled:    false,
-			SafeBrowsingChecker:    newChecker(sbBlocked),
-			ParentalControlChecker: newChecker(pcBlocked),
-		},
+		&Config{},
 		[]Filter{{
 			ID: 0, Data: []byte("||example.org^\n"),
 		}},
@@ -624,16 +515,6 @@ func TestClientSettings(t *testing.T) {
 		host:       "example.org",
 		before:     true,
 		wantReason: FilteredBlockList,
-	}, {
-		name:       "parental",
-		host:       pcBlocked,
-		before:     true,
-		wantReason: FilteredParental,
-	}, {
-		name:       "safebrowsing",
-		host:       sbBlocked,
-		before:     false,
-		wantReason: FilteredSafeBrowsing,
 	}}
 
 	makeTester := func(tc testCase, before bool) func(t *testing.T) {
@@ -663,57 +544,4 @@ func TestClientSettings(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, makeTester(tc, !tc.before))
 	}
-}
-
-func BenchmarkSafeBrowsing(b *testing.B) {
-	d, setts := newForTest(b, &Config{
-		Logger:              testLogger,
-		SafeBrowsingEnabled: true,
-		SafeBrowsingChecker: newChecker(sbBlocked),
-	}, nil)
-	b.Cleanup(d.Close)
-
-	var res Result
-	var err error
-	b.ReportAllocs()
-	for b.Loop() {
-		res, err = d.CheckHost(sbBlocked, dns.TypeA, setts)
-	}
-
-	require.NoError(b, err)
-	assert.Truef(b, res.IsFiltered, "expected hostname %q to match", sbBlocked)
-
-	// Most recent results:
-	//
-	//	goos: darwin
-	//	goarch: arm64
-	//	pkg: github.com/AdguardTeam/AdGuardHome/internal/filtering
-	//	cpu: Apple M3
-	//	BenchmarkSafeBrowsing-8   	  846363	      1280 ns/op	    1424 B/op	      41 allocs/op
-}
-
-func BenchmarkSafeBrowsing_parallel(b *testing.B) {
-	d, setts := newForTest(b, &Config{
-		Logger:              testLogger,
-		SafeBrowsingEnabled: true,
-		SafeBrowsingChecker: newChecker(sbBlocked),
-	}, nil)
-	b.Cleanup(d.Close)
-
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			res, err := d.CheckHost(sbBlocked, dns.TypeA, setts)
-			require.NoError(b, err)
-
-			assert.Truef(b, res.IsFiltered, "expected hostname %q to match", sbBlocked)
-		}
-	})
-
-	// Most recent results:
-	//
-	//	goos: darwin
-	//	goarch: arm64
-	//	pkg: github.com/AdguardTeam/AdGuardHome/internal/filtering
-	//	cpu: Apple M3
-	//	BenchmarkSafeBrowsing_parallel-8   	 1040792	      1076 ns/op	    1472 B/op	      43 allocs/op
 }

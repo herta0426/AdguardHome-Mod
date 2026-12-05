@@ -195,8 +195,6 @@ export const FILTERED_STATUS = {
     REWRITE: 'Rewrite',
     REWRITE_HOSTS: 'RewriteEtcHosts',
     REWRITE_RULE: 'RewriteRule',
-    FILTERED_SAFE_BROWSING: 'FilteredSafeBrowsing',
-    FILTERED_PARENTAL: 'FilteredParental',
 };
 
 export const QUERY_LOG_STATUS_FILTER = {
@@ -245,12 +243,6 @@ export const QUERY_LOG_REASON_FILTER = {
     BLOCKED_BY_FILTER: {
         QUERY: 'FilteredBlackList',
     },
-    BLOCKED_BY_THREATS: {
-        QUERY: 'FilteredSafeBrowsing',
-    },
-    BLOCKED_BY_PARENTAL_CONTROL: {
-        QUERY: 'FilteredParental',
-    },
     DNS_REWRITES: {
         QUERY: 'Rewrite',
     },
@@ -286,8 +278,6 @@ export const FILTERED_STATUS_TO_COLOR_MAP = {
     [FILTERED_STATUS.REWRITE]: QUERY_STATUS_COLORS.YELLOW,
     [FILTERED_STATUS.REWRITE_HOSTS]: QUERY_STATUS_COLORS.YELLOW,
     [FILTERED_STATUS.REWRITE_RULE]: QUERY_STATUS_COLORS.YELLOW,
-    [FILTERED_STATUS.FILTERED_SAFE_BROWSING]: QUERY_STATUS_COLORS.RED,
-    [FILTERED_STATUS.FILTERED_PARENTAL]: QUERY_STATUS_COLORS.RED,
     [FILTERED_STATUS.NOT_FILTERED_ERROR]: QUERY_STATUS_COLORS.RED,
     [FILTERED_STATUS.FILTERED_INVALID]: QUERY_STATUS_COLORS.RED,
     [FILTERED_STATUS.FILTERED_SNI]: QUERY_STATUS_COLORS.RED,
@@ -331,8 +321,6 @@ export const DETAILED_DATE_FORMAT_OPTIONS = {
 export const SPECIAL_FILTER_ID = {
     CUSTOM_FILTERING_RULES: 0,
     SYSTEM_HOSTS: -1,
-    PARENTAL: -3,
-    SAFE_BROWSING: -4,
 };
 
 export const BLOCK_ACTIONS = {
@@ -353,8 +341,6 @@ export const DNS_REQUEST_OPTIONS = {
     FASTEST_ADDR: 'fastest_addr',
     LOAD_BALANCING: 'load_balance',
 } as const;
-
-export const SECONDS_IN_DAY = 60 * 60 * 24;
 
 export const UINT32_RANGE = {
     MIN: 0,
@@ -404,20 +390,6 @@ export const IP_VERSION = {
 export const UPSTREAM_TIMEOUT = {
     MIN: 1,
     MAX: UINT32_RANGE.MAX,
-};
-
-export const DHCP_VALUES_PLACEHOLDERS = {
-    ipv4: {
-        gateway_ip: '192.168.1.1',
-        subnet_mask: '255.255.255.0',
-        range_start: '192.168.1.100',
-        range_end: '192.168.1.200',
-        lease_duration: SECONDS_IN_DAY.toString(),
-    },
-    ipv6: {
-        range_start: '2001::1',
-        lease_duration: SECONDS_IN_DAY.toString(),
-    },
 };
 
 export const TOAST_TYPES = {

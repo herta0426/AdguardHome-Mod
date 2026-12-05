@@ -102,12 +102,6 @@ type Persistent struct {
 	// FilteringEnabled specifies whether filtering is enabled.
 	FilteringEnabled bool
 
-	// SafeBrowsingEnabled specifies whether safe browsing is enabled.
-	SafeBrowsingEnabled bool
-
-	// ParentalEnabled specifies whether parental control is enabled.
-	ParentalEnabled bool
-
 	// IgnoreQueryLog specifies whether the client requests are logged.
 	IgnoreQueryLog bool
 

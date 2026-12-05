@@ -37,7 +37,7 @@ const (
 	UpstreamTypeLocal = "local"
 
 	// UpstreamTypeService is the log attribute value for upstreams used for
-	// safe browsing and parental services.
+	// upstream services.
 	UpstreamTypeService = "service"
 
 	// UpstreamTypeTest is the log attribute value for upstreams used for

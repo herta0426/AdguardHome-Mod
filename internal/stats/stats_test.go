@@ -113,19 +113,9 @@ func TestStats(t *testing.T) {
 				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
 			},
-			ReplacedSafebrowsing: []uint64{
-				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-			},
-			ReplacedParental: []uint64{
-				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-			},
-			NumDNSQueries:           2,
-			NumBlockedFiltering:     1,
-			NumReplacedSafebrowsing: 0,
-			NumReplacedParental:     0,
-			AvgProcessingTime:       0.123456,
+			NumDNSQueries:       2,
+			NumBlockedFiltering: 1,
+			AvgProcessingTime:   0.123456,
 		}
 
 		for _, e := range entries {
@@ -158,10 +148,8 @@ func TestStats(t *testing.T) {
 			TopBlocked:            []map[string]uint64{},
 			TopUpstreamsResponses: []map[string]uint64{},
 			TopUpstreamsAvgTime:   []map[string]float64{},
-			DNSQueries:            _24zeroes[:],
-			BlockedFiltering:      _24zeroes[:],
-			ReplacedSafebrowsing:  _24zeroes[:],
-			ReplacedParental:      _24zeroes[:],
+			DNSQueries:       _24zeroes[:],
+			BlockedFiltering: _24zeroes[:],
 		}
 
 		req = httptest.NewRequest(http.MethodGet, "/control/stats", nil)

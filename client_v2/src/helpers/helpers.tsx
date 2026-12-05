@@ -10,7 +10,6 @@ import {
     COMMENT_LINE_DEFAULT_TOKEN,
     DEFAULT_DATE_FORMAT_OPTIONS,
     DETAILED_DATE_FORMAT_OPTIONS,
-    DHCP_VALUES_PLACEHOLDERS,
     FILTERED,
     R_CLIENT_ID,
     STANDARD_HTTPS_PORT,
@@ -914,10 +913,6 @@ export const getSpecialFilterName = (filterId: number): string => {
             return intl.getMessage('custom_rules');
         case SPECIAL_FILTER_ID.SYSTEM_HOSTS:
             return intl.getMessage('system_host_files');
-        case SPECIAL_FILTER_ID.PARENTAL:
-            return intl.getMessage('parental_control');
-        case SPECIAL_FILTER_ID.SAFE_BROWSING:
-            return intl.getMessage('safe_browsing');
         default:
             return intl.getMessage('unknown_filter', { filterId });
     }
@@ -966,49 +961,6 @@ export const getFilterNames = (rules: Rule[], filters: Filter[], whitelistFilter
 export const filterOutComments = (lines: string[]): string[] =>
     lines.filter((line: string) => !line.startsWith(COMMENT_LINE_DEFAULT_TOKEN));
 
-/**
- * Computes DHCP v4 placeholder values from the interface IP address.
- * Replaces the last octet with 100 for range_start and 200 for range_end.
- * @param ip - The interface's IPv4 address (e.g. "192.168.1.1")
- * @param gatewayIp - The interface's gateway IP (falls back to `ip` if empty)
- * @returns Pre-filled v4 config values
- */
-export const calculateDhcpPlaceholdersIpv4 = (ip: string, gatewayIp: string) => {
-    const LAST_OCTET_IDX = 3;
-    const LAST_OCTET_RANGE_START = 100;
-    const LAST_OCTET_RANGE_END = 200;
-
-    const addr = ipaddr.parse(ip) as IPv4;
-
-    addr.octets[LAST_OCTET_IDX] = LAST_OCTET_RANGE_START;
-    const range_start = addr.toString();
-
-    addr.octets[LAST_OCTET_IDX] = LAST_OCTET_RANGE_END;
-    const range_end = addr.toString();
-
-    const { subnet_mask, lease_duration } = DHCP_VALUES_PLACEHOLDERS.ipv4;
-
-    return {
-        gateway_ip: gatewayIp || ip,
-        subnet_mask,
-        range_start,
-        range_end,
-        lease_duration,
-    };
-};
-
-/**
- * Computes DHCP v6 placeholder values (static defaults).
- * @returns Pre-filled v6 config values
- */
-export const calculateDhcpPlaceholdersIpv6 = () => {
-    const { range_start, lease_duration } = DHCP_VALUES_PLACEHOLDERS.ipv6;
-
-    return {
-        range_start,
-        lease_duration,
-    };
-};
 
 /**
  * Decodes a base64-encoded SVG string. Returns an empty string on failure.

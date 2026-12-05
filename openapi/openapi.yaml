@@ -30,12 +30,8 @@
   'description': 'AdGuard Home query log'
 - 'name': 'mobileconfig'
   'description': 'Apple .mobileconfig'
-- 'name': 'parental'
-  'description': 'Blocking adult and explicit materials'
 - 'name': 'rewrite'
   'description': 'DNS rewrites'
-- 'name': 'safebrowsing'
-  'description': 'Blocking malware/phishing sites'
 - 'name': 'stats'
   'description': 'AdGuard Home statistics'
 - 'name': 'tls'
@@ -228,8 +224,6 @@
           - 'all'
           - 'filtered'
           - 'blocked'
-          - 'blocked_safebrowsing'
-          - 'blocked_parental'
           - 'whitelisted'
           - 'rewritten'
           - 'processed'
@@ -622,85 +616,6 @@
             'application/json':
               'schema':
                 '$ref': '#/components/schemas/FilterCheckHostResponse'
-  '/safebrowsing/enable':
-    'post':
-      'tags':
-      - 'safebrowsing'
-      'operationId': 'safebrowsingEnable'
-      'summary': 'Enable safebrowsing'
-      'responses':
-        '200':
-          'description': 'OK.'
-  '/safebrowsing/disable':
-    'post':
-      'tags':
-      - 'safebrowsing'
-      'operationId': 'safebrowsingDisable'
-      'summary': 'Disable safebrowsing'
-      'responses':
-        '200':
-          'description': 'OK.'
-  '/safebrowsing/status':
-    'get':
-      'tags':
-      - 'safebrowsing'
-      'operationId': 'safebrowsingStatus'
-      'summary': 'Get safebrowsing status'
-      'responses':
-        '200':
-          'description': 'OK.'
-          'content':
-            'application/json':
-              'schema':
-                'type': 'object'
-                'properties':
-                  'enabled':
-                    'type': 'boolean'
-              'examples':
-                'response':
-                  'value':
-                    'enabled': false
-  '/parental/enable':
-    'post':
-      'tags':
-      - 'parental'
-      'operationId': 'parentalEnable'
-      'summary': 'Enable parental filtering'
-      'responses':
-        '200':
-          'description': 'OK.'
-  '/parental/disable':
-    'post':
-      'tags':
-      - 'parental'
-      'operationId': 'parentalDisable'
-      'summary': 'Disable parental filtering'
-      'responses':
-        '200':
-          'description': 'OK.'
-  '/parental/status':
-    'get':
-      'tags':
-      - 'parental'
-      'operationId': 'parentalStatus'
-      'summary': 'Get parental filtering status'
-      'responses':
-        '200':
-          'description': 'OK.'
-          'content':
-            'application/json':
-              'schema':
-                'type': 'object'
-                'properties':
-                  'enabled':
-                    'type': 'boolean'
-                  'sensitivity':
-                    'type': 'integer'
-              'examples':
-                'response':
-                  'value':
-                    'enabled': true
-                    'sensitivity': 13
   '/clients':
     'get':
       'tags':
@@ -1550,14 +1465,6 @@
           'type': 'integer'
           'description': 'Number of requests blocked by filtering rules'
           'example': 50
-        'num_replaced_safebrowsing':
-          'type': 'integer'
-          'description': 'Number of requests blocked by safebrowsing module'
-          'example': 5
-        'num_replaced_parental':
-          'type': 'integer'
-          'description': 'Number of blocked adult websites'
-          'example': 15
         'avg_processing_time':
           'type': 'number'
           'format': 'float'
@@ -1593,14 +1500,6 @@
           'items':
             'type': 'integer'
         'blocked_filtering':
-          'type': 'array'
-          'items':
-            'type': 'integer'
-        'replaced_safebrowsing':
-          'type': 'array'
-          'items':
-            'type': 'integer'
-        'replaced_parental':
           'type': 'array'
           'items':
             'type': 'integer'
@@ -2173,10 +2072,6 @@
           'type': 'boolean'
         'filtering_enabled':
           'type': 'boolean'
-        'parental_enabled':
-          'type': 'boolean'
-        'safebrowsing_enabled':
-          'type': 'boolean'
         'upstreams':
           'type': 'array'
           'items':
@@ -2280,8 +2175,6 @@
           'ids': ['cli42']
           'use_global_settings': true
           'filtering_enabled': true
-          'parental_enabled': true
-          'safebrowsing_enabled': true
           'upstreams': []
           'whois_info': {}
           'disallowed': false
@@ -2293,8 +2186,6 @@
           'ids': ['1.2.3.4']
           'use_global_settings': true
           'filtering_enabled': true
-          'parental_enabled': true
-          'safebrowsing_enabled': true
           'upstreams': []
           'whois_info': {}
           'disallowed': false
@@ -2350,10 +2241,6 @@
         'use_global_settings':
           'type': 'boolean'
         'filtering_enabled':
-          'type': 'boolean'
-        'parental_enabled':
-          'type': 'boolean'
-        'safebrowsing_enabled':
           'type': 'boolean'
         'upstreams':
           'type': 'array'

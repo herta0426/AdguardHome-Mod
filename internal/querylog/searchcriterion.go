@@ -36,10 +36,8 @@ const (
 	filteringStatusAll      = "all"
 	filteringStatusFiltered = "filtered" // all kinds of filtering
 
-	filteringStatusBlocked             = "blocked"              // blocked
-	filteringStatusBlockedSafebrowsing = "blocked_safebrowsing" // blocked by safebrowsing
-	filteringStatusBlockedParental     = "blocked_parental"     // blocked by parental control
-	filteringStatusWhitelisted         = "whitelisted"          // whitelisted
+	filteringStatusBlocked     = "blocked"     // blocked
+	filteringStatusWhitelisted = "whitelisted" // whitelisted
 	filteringStatusRewritten           = "rewritten"            // all kinds of rewrites
 	filteringStatusProcessed           = "processed"            // not blocked, not white-listed entries
 )
@@ -48,8 +46,6 @@ const (
 var filteringStatusValues = container.NewMapSet(
 	filteringStatusAll,
 	filteringStatusBlocked,
-	filteringStatusBlockedParental,
-	filteringStatusBlockedSafebrowsing,
 	filteringStatusFiltered,
 	filteringStatusProcessed,
 	filteringStatusRewritten,
@@ -61,8 +57,6 @@ var reasonCodes = [...]string{
 	filtering.NotFilteredAllowList: "1",
 	filtering.NotFilteredError:     "2",
 	filtering.FilteredBlockList:    "3",
-	filtering.FilteredSafeBrowsing: "4",
-	filtering.FilteredParental:     "5",
 	filtering.FilteredInvalid:      "6",
 	filtering.Rewritten:            "9",
 	filtering.RewrittenAutoHosts:   "10",
@@ -219,10 +213,7 @@ func (c *searchCriterion) ctFilteringStatusCase(
 		return true
 	case filteringStatusFiltered:
 		return isFiltered || reason == filtering.NotFilteredAllowList || reasonIsRewrite(reason)
-	case
-		filteringStatusBlocked,
-		filteringStatusBlockedParental,
-		filteringStatusBlockedSafebrowsing:
+	case filteringStatusBlocked:
 		return isFiltered && c.isFilteredWithReason(reason)
 	case filteringStatusWhitelisted:
 		return reason == filtering.NotFilteredAllowList
@@ -247,19 +238,11 @@ func reasonIsRewrite(r filtering.Reason) (ok bool) {
 }
 
 // isFilteredWithReason returns true if reason matches the criterion value.
-// c.value must be one of:
-//
-//   - [filteringStatusBlockedParental]
-//   - [filteringStatusBlockedSafebrowsing]
-//   - [filteringStatusBlocked]
+// c.value must be [filteringStatusBlocked].
 func (c *searchCriterion) isFilteredWithReason(reason filtering.Reason) (matched bool) {
 	switch c.value {
 	case filteringStatusBlocked:
 		return reason == filtering.FilteredBlockList || reason == filtering.FilteredSNI
-	case filteringStatusBlockedParental:
-		return reason == filtering.FilteredParental
-	case filteringStatusBlockedSafebrowsing:
-		return reason == filtering.FilteredSafeBrowsing
 	default:
 		panic(fmt.Errorf("%w: %q", errors.ErrBadEnumValue, c.value))
 	}

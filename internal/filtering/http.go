@@ -653,69 +653,9 @@ func protectedBool(mu *sync.RWMutex, ptr *bool) (val bool) {
 	return *ptr
 }
 
-// handleSafeBrowsingEnable is the handler for the POST
-// /control/safebrowsing/enable HTTP API.
-func (d *DNSFilter) handleSafeBrowsingEnable(w http.ResponseWriter, r *http.Request) {
-	setProtectedBool(d.confMu, &d.conf.SafeBrowsingEnabled, true)
-	d.conf.ConfModifier.Apply(r.Context())
-}
-
-// handleSafeBrowsingDisable is the handler for the POST
-// /control/safebrowsing/disable HTTP API.
-func (d *DNSFilter) handleSafeBrowsingDisable(w http.ResponseWriter, r *http.Request) {
-	setProtectedBool(d.confMu, &d.conf.SafeBrowsingEnabled, false)
-	d.conf.ConfModifier.Apply(r.Context())
-}
-
-// handleSafeBrowsingStatus is the handler for the GET
-// /control/safebrowsing/status HTTP API.
-func (d *DNSFilter) handleSafeBrowsingStatus(w http.ResponseWriter, r *http.Request) {
-	resp := &struct {
-		Enabled bool `json:"enabled"`
-	}{
-		Enabled: protectedBool(d.confMu, &d.conf.SafeBrowsingEnabled),
-	}
-
-	aghhttp.WriteJSONResponseOK(r.Context(), d.logger, w, r, resp)
-}
-
-// handleParentalEnable is the handler for the POST /control/parental/enable
-// HTTP API.
-func (d *DNSFilter) handleParentalEnable(w http.ResponseWriter, r *http.Request) {
-	setProtectedBool(d.confMu, &d.conf.ParentalEnabled, true)
-	d.conf.ConfModifier.Apply(r.Context())
-}
-
-// handleParentalDisable is the handler for the POST /control/parental/disable
-// HTTP API.
-func (d *DNSFilter) handleParentalDisable(w http.ResponseWriter, r *http.Request) {
-	setProtectedBool(d.confMu, &d.conf.ParentalEnabled, false)
-	d.conf.ConfModifier.Apply(r.Context())
-}
-
-// handleParentalStatus is the handler for the GET /control/parental/status
-// HTTP API.
-func (d *DNSFilter) handleParentalStatus(w http.ResponseWriter, r *http.Request) {
-	resp := &struct {
-		Enabled bool `json:"enabled"`
-	}{
-		Enabled: protectedBool(d.confMu, &d.conf.ParentalEnabled),
-	}
-
-	aghhttp.WriteJSONResponseOK(r.Context(), d.logger, w, r, resp)
-}
-
 // RegisterFilteringHandlers - register handlers
 func (d *DNSFilter) RegisterFilteringHandlers() {
 	registerHTTP := d.conf.HTTPReg.Register
-
-	registerHTTP(http.MethodPost, "/control/safebrowsing/enable", d.handleSafeBrowsingEnable)
-	registerHTTP(http.MethodPost, "/control/safebrowsing/disable", d.handleSafeBrowsingDisable)
-	registerHTTP(http.MethodGet, "/control/safebrowsing/status", d.handleSafeBrowsingStatus)
-
-	registerHTTP(http.MethodPost, "/control/parental/enable", d.handleParentalEnable)
-	registerHTTP(http.MethodPost, "/control/parental/disable", d.handleParentalDisable)
-	registerHTTP(http.MethodGet, "/control/parental/status", d.handleParentalStatus)
 
 	registerHTTP(http.MethodGet, "/control/rewrite/list", d.handleRewriteList)
 	registerHTTP(http.MethodGet, "/control/rewrite/settings", d.handleRewriteSettings)

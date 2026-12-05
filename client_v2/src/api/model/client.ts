@@ -8,8 +8,6 @@ export interface Client {
     ids?: string[];
     use_global_settings?: boolean;
     filtering_enabled?: boolean;
-    parental_enabled?: boolean;
-    safebrowsing_enabled?: boolean;
     upstreams?: string[];
     tags?: string[];
     /**

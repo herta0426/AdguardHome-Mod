@@ -30,10 +30,8 @@ type APIID int64
 // NOTE:  Do not change without the need for it and keep in sync with
 // client/src/helpers/constants.ts.
 const (
-	APIIDCustom          APIID = 0
-	APIIDEtcHosts        APIID = -1
-	APIIDParentalControl APIID = -3
-	APIIDSafeBrowsing    APIID = -4
+	APIIDCustom   APIID = 0
+	APIIDEtcHosts APIID = -1
 )
 
 // The IDs of built-in filter lists.  The IDs are chosen so that they equal to

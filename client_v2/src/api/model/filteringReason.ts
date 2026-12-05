@@ -6,8 +6,6 @@ export type FilteringReason =
     | 'NotFilteredWhiteList'
     | 'NotFilteredError'
     | 'FilteredBlackList'
-    | 'FilteredSafeBrowsing'
-    | 'FilteredParental'
     | 'FilteredInvalid'
     | 'Rewrite'
     | 'RewriteEtcHosts'

@@ -46,16 +46,16 @@ type Result int
 const (
 	RNotFiltered Result = iota + 1
 	RFiltered
-	RSafeBrowsing
 
-	// The value 4 is reserved.  It was used by the removed safe search
-	// filter and is kept as a placeholder to preserve the numbering of the
-	// results stored in the statistics file.
+	// The values 3, 4, and 5 are reserved.  They were used by the removed
+	// safe browsing, safe search, and parental control checks and are kept as
+	// placeholders to preserve the numbering of the results stored in the
+	// statistics file.
+	_ // RSafeBrowsing
 	_ // RSafeSearch
+	_ // RParental
 
-	RParental
-
-	resultLast = RParental + 1
+	resultLast = 6
 )
 
 // Entry is a statistics data entry.
@@ -425,10 +425,8 @@ func (s *StatsCtx) getData(limit uint32) (resp *StatsResp, ok bool) {
 			TopUpstreamsResponses: []topAddrs{},
 			TopUpstreamsAvgTime:   []topAddrsFloat{},
 
-			BlockedFiltering:     []uint64{},
-			DNSQueries:           []uint64{},
-			ReplacedParental:     []uint64{},
-			ReplacedSafebrowsing: []uint64{},
+			BlockedFiltering: []uint64{},
+			DNSQueries:       []uint64{},
 		}, true
 	}
 
@@ -466,14 +464,10 @@ func (s *StatsCtx) dataFromUnits(units []*unitDB, curID uint32) (resp *StatsResp
 			timeN++
 		}
 		sum.NResult[RFiltered] += u.NResult[RFiltered]
-		sum.NResult[RSafeBrowsing] += u.NResult[RSafeBrowsing]
-		sum.NResult[RParental] += u.NResult[RParental]
 	}
 
 	resp.NumDNSQueries = sum.NTotal
 	resp.NumBlockedFiltering = sum.NResult[RFiltered]
-	resp.NumReplacedSafebrowsing = sum.NResult[RSafeBrowsing]
-	resp.NumReplacedParental = sum.NResult[RParental]
 
 	if timeN != 0 {
 		resp.AvgProcessingTime = microsecondsToSeconds(float64(sum.TimeAvg / timeN))
@@ -495,8 +489,6 @@ func (s *StatsCtx) fillCollectedStats(data *StatsResp, units []*unitDB, curID ui
 
 	data.DNSQueries = make([]uint64, size)
 	data.BlockedFiltering = make([]uint64, size)
-	data.ReplacedSafebrowsing = make([]uint64, size)
-	data.ReplacedParental = make([]uint64, size)
 
 	if data.TimeUnits == timeUnitsDays {
 		s.fillCollectedStatsDaily(data, units, curID, size)
@@ -507,8 +499,6 @@ func (s *StatsCtx) fillCollectedStats(data *StatsResp, units []*unitDB, curID ui
 	for i, u := range units {
 		data.DNSQueries[i] += u.NTotal
 		data.BlockedFiltering[i] += u.NResult[RFiltered]
-		data.ReplacedSafebrowsing[i] += u.NResult[RSafeBrowsing]
-		data.ReplacedParental[i] += u.NResult[RParental]
 	}
 }
 
@@ -534,8 +524,6 @@ func (s *StatsCtx) fillCollectedStatsDaily(
 
 		data.DNSQueries[day] += u.NTotal
 		data.BlockedFiltering[day] += u.NResult[RFiltered]
-		data.ReplacedSafebrowsing[day] += u.NResult[RSafeBrowsing]
-		data.ReplacedParental[day] += u.NResult[RParental]
 	}
 }
 

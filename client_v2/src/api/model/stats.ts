@@ -11,10 +11,6 @@ export interface Stats {
     num_dns_queries?: number;
     /** Number of requests blocked by filtering rules */
     num_blocked_filtering?: number;
-    /** Number of requests blocked by safebrowsing module */
-    num_replaced_safebrowsing?: number;
-    /** Number of blocked adult websites */
-    num_replaced_parental?: number;
     /** Average time in seconds on processing a DNS request */
     avg_processing_time?: number;
     top_queried_domains?: TopArrayEntry[];
@@ -32,6 +28,4 @@ export interface Stats {
     top_upstreams_avg_time?: TopArrayEntry[];
     dns_queries?: number[];
     blocked_filtering?: number[];
-    replaced_safebrowsing?: number[];
-    replaced_parental?: number[];
 }

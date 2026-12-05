@@ -34,8 +34,6 @@ type StatsState = {
     customInterval: number | null;
     dnsQueries: number[];
     blockedFiltering: number[];
-    replacedParental: number[];
-    replacedSafebrowsing: number[];
     topBlockedDomains: { name: string; count: number }[];
     topClients: { name: string; count: number; info: ClientFindSubEntry }[];
     normalizedTopClients: {
@@ -45,9 +43,6 @@ type StatsState = {
     topQueriedDomains: { name: string; count: number }[];
     numBlockedFiltering: number;
     numDnsQueries: number;
-    numReplacedParental: number;
-    numReplacedSafebrowsing: number;
-    numReplacedSafesearch: number;
     avgProcessingTime: number;
     timeUnits: string;
     enabled: boolean;
@@ -69,17 +64,12 @@ const initialState: StatsState = {
     customInterval: null,
     dnsQueries: [],
     blockedFiltering: [],
-    replacedParental: [],
-    replacedSafebrowsing: [],
     topBlockedDomains: [],
     topClients: [],
     normalizedTopClients: { auto: {}, configured: {} },
     topQueriedDomains: [],
     numBlockedFiltering: 0,
     numDnsQueries: 0,
-    numReplacedParental: 0,
-    numReplacedSafebrowsing: 0,
-    numReplacedSafesearch: 0,
     avgProcessingTime: 0,
     timeUnits: TIME_UNITS?.HOURS || 'hours',
     enabled: true,
@@ -107,16 +97,12 @@ export const getStats = async (period?: number) => {
         setState({
             dnsQueries: data.dns_queries || [],
             blockedFiltering: data.blocked_filtering || [],
-            replacedParental: data.replaced_parental || [],
-            replacedSafebrowsing: data.replaced_safebrowsing || [],
             topBlockedDomains: normalizeTopStats(data.top_blocked_domains || []),
             topClients: topClientsWithInfo,
             normalizedTopClients: normalizeTopClients(topClientsWithInfo),
             topQueriedDomains: normalizeTopStats(data.top_queried_domains || []),
             numBlockedFiltering: data.num_blocked_filtering || 0,
             numDnsQueries: data.num_dns_queries || 0,
-            numReplacedParental: data.num_replaced_parental || 0,
-            numReplacedSafebrowsing: data.num_replaced_safebrowsing || 0,
             avgProcessingTime: secondsToMilliseconds(data.avg_processing_time),
             timeUnits: data.time_units || initialState.timeUnits,
             topUpstreamsAvgTime: normalizeTopStats(data.top_upstreams_avg_time || []).map(
