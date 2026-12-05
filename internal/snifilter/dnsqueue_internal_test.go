@@ -124,6 +124,10 @@ func TestBuildDNSDatagram6Checksum(t *testing.T) {
 		for i := 0; i+1 < len(b); i += 2 {
 			sum += uint32(binary.BigEndian.Uint16(b[i : i+2]))
 		}
+
+		if len(b)%2 != 0 {
+			sum += uint32(b[len(b)-1]) << 8
+		}
 	}
 
 	add(zeroed[8:24])
