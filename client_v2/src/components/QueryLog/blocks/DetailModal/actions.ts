@@ -4,8 +4,6 @@ export type DetailModalActionId =
     | 'block'
     | 'add-to-allowlist'
     | 'disable-filter'
-    | 'disable-browsing-security'
-    | 'disable-parental'
     | 'remove-dns-rewrite'
     | 'edit-dns-rewrite';
 
@@ -26,10 +24,6 @@ export const getDetailModalActions = (
             return ['block'];
         case 'none':
             return ['add-to-allowlist', 'block'];
-        case 'blocked_threats':
-            return ['add-to-allowlist', 'disable-browsing-security'];
-        case 'blocked_by_parental_control':
-            return ['add-to-allowlist', 'disable-parental'];
         case 'blocked_by_filter':
             return ctx.canDisableFilter
                 ? ['add-to-allowlist', 'disable-filter']

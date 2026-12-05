@@ -23,10 +23,6 @@ const getActionLabel = (action: ResultActionKind) => {
             return intl.getMessage('user_rules_add_to_allowlist');
         case 'block':
             return intl.getMessage('block');
-        case 'disable-parental':
-            return intl.getMessage('user_rules_disable_parental_control');
-        case 'disable-safebrowsing':
-            return intl.getMessage('user_rules_disable_browsing_security');
         case 'disable-filter':
             return intl.getMessage('user_rules_disable_filter');
         case 'edit-rewrite':
@@ -183,24 +179,6 @@ export const getCheckResultMeta = ({
                 title: intl.getMessage('user_rules_domain_is_processed'),
                 reason: intl.getMessage('user_rules_no_rules_matched'),
                 actions: [createAction('allow'), createAction('block')],
-            };
-        case FILTERED_STATUS.FILTERED_SAFE_BROWSING:
-            return {
-                tone: 'blocked',
-                title: intl.getMessage('user_rules_domain_blocked'),
-                reason: intl.getMessage('blocked_threats'),
-                actions: [createAction('allow'), createAction('disable-safebrowsing')],
-                rule: primaryRule?.text,
-                source: intl.getMessage('safe_browsing'),
-            };
-        case FILTERED_STATUS.FILTERED_PARENTAL:
-            return {
-                tone: 'blocked',
-                title: intl.getMessage('user_rules_domain_blocked'),
-                reason: intl.getMessage('user_rules_reason_blocked_by', {
-                    source: intl.getMessage('parental_control'),
-                }),
-                actions: [createAction('allow'), createAction('disable-parental')],
             };
         case FILTERED_STATUS.REWRITE:
             return {

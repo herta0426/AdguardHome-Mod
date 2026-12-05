@@ -913,10 +913,6 @@ export const getSpecialFilterName = (filterId: number): string => {
             return intl.getMessage('custom_rules');
         case SPECIAL_FILTER_ID.SYSTEM_HOSTS:
             return intl.getMessage('system_host_files');
-        case SPECIAL_FILTER_ID.PARENTAL:
-            return intl.getMessage('parental_control');
-        case SPECIAL_FILTER_ID.SAFE_BROWSING:
-            return intl.getMessage('safe_browsing');
         default:
             return intl.getMessage('unknown_filter', { filterId });
     }

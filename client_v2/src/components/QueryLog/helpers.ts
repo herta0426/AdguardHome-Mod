@@ -40,8 +40,6 @@ export type QueryReasonKey =
     | 'allowlists'
     | 'blocked_by_filter'
     | 'custom_filtering_rules'
-    | 'blocked_threats'
-    | 'blocked_by_parental_control'
     | 'dns_rewrites'
     | 'error';
 
@@ -79,10 +77,6 @@ export const getQueryReasonLabel = (reasonKey: Exclude<QueryReasonKey, 'all'>): 
             return intl.getMessage('query_log_blocked_by_filter');
         case 'custom_filtering_rules':
             return intl.getMessage('query_log_custom_filtering_rules');
-        case 'blocked_threats':
-            return intl.getMessage('query_log_blocked_threats');
-        case 'blocked_by_parental_control':
-            return intl.getMessage('query_log_blocked_by_parental_control');
         case 'dns_rewrites':
             return intl.getMessage('dns_rewrites');
         case 'error':
@@ -112,10 +106,6 @@ export const getStatusLabel = (
         case FILTERED_STATUS.REWRITE_HOSTS:
         case FILTERED_STATUS.REWRITE_RULE:
             return intl.getMessage('rewritten');
-        case FILTERED_STATUS.FILTERED_SAFE_BROWSING:
-            return intl.getMessage('blocked_threats');
-        case FILTERED_STATUS.FILTERED_PARENTAL:
-            return intl.getMessage('blocked_adult_websites');
         case FILTERED_STATUS.FILTERED_SNI:
             return intl.getMessage('blocked_by_sni');
         case FILTERED_STATUS.NOT_FILTERED_SNI:
@@ -249,10 +239,6 @@ export const getQueryReasonKey = (
         case FILTERED_STATUS.REWRITE_HOSTS:
         case FILTERED_STATUS.REWRITE_RULE:
             return 'dns_rewrites';
-        case FILTERED_STATUS.FILTERED_SAFE_BROWSING:
-            return 'blocked_threats';
-        case FILTERED_STATUS.FILTERED_PARENTAL:
-            return 'blocked_by_parental_control';
         case FILTERED_STATUS.NOT_FILTERED_ERROR:
         case FILTERED_STATUS.FILTERED_INVALID:
             return 'error';

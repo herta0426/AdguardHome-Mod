@@ -1,11 +1,6 @@
 import { Client, RootState } from 'panel/initialState';
 
-import { CheckResultData, ResultActionKind, RewriteEntry } from './types';
-
-export const CLIENT_SCOPED_ACTIONS: ResultActionKind[] = [
-    'disable-parental',
-    'disable-safebrowsing',
-];
+import { CheckResultData, RewriteEntry } from './types';
 
 export const getPrimaryRule = (result?: CheckResultData | null) => result?.rules?.[0];
 
@@ -28,32 +23,6 @@ export const findPersistentClient = (clients: Client[], identifier?: string) => 
     });
 
     return matches.length === 1 ? matches[0] : undefined;
-};
-
-export const getEffectiveClientProtectionSettings = ({
-    client,
-    globalFilteringEnabled,
-    settingsList,
-}: {
-    client: Client;
-    globalFilteringEnabled: boolean;
-    settingsList?: RootState['settings']['settingsList'];
-}) => {
-    if (client.use_global_settings && !settingsList) {
-        return null;
-    }
-
-    return {
-        filtering_enabled: client.use_global_settings
-            ? globalFilteringEnabled
-            : client.filtering_enabled,
-        parental_enabled: client.use_global_settings
-            ? Boolean(settingsList?.parental.enabled)
-            : client.parental_enabled,
-        safebrowsing_enabled: client.use_global_settings
-            ? Boolean(settingsList?.safebrowsing.enabled)
-            : client.safebrowsing_enabled,
-    };
 };
 
 const matchesDomain = (hostname: string, pattern: string): boolean => {

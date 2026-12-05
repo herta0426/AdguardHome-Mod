@@ -4,7 +4,6 @@ import cn from 'clsx';
 import intl from 'panel/common/intl';
 import { addSuccessToast } from 'panel/stores/toasts';
 import { filteringState, checkHost, getFilteringStatus, setRules } from 'panel/stores/filtering';
-import { settingsState, initSettings } from 'panel/stores/settings';
 import { dashboardState, getClients } from 'panel/stores/dashboard';
 import { clientsState } from 'panel/stores/clients';
 import { rewritesState, getRewritesList } from 'panel/stores/rewrites';
@@ -51,7 +50,6 @@ export const UserRules = () => {
     const isInitialLoading = createMemo(
         () =>
             !filteringState.filtersInitialized ||
-            !settingsState.initialized ||
             !dashboardState.clientsInitialized ||
             !rewritesState.initialized,
     );
@@ -70,7 +68,6 @@ export const UserRules = () => {
     } = useUserRulesActions({
         checkResult: () => filteringState.check as CheckResultData,
         filteringEnabled: () => filteringState.enabled,
-        settingsList: () => settingsState.settingsList,
         persistentClients: () => dashboardState.clients || [],
         rewritesList: () => rewritesState.list,
         lastSubmittedCheck,
@@ -79,7 +76,6 @@ export const UserRules = () => {
 
     onMount(() => {
         getFilteringStatus();
-        initSettings();
         getClients();
         getRewritesList();
     });

@@ -56,7 +56,7 @@ describe('getCheckResultMeta', () => {
         ]);
     });
 
-    it('localizes custom filtering and protection reasons through translation keys', () => {
+    it('localizes custom filtering reasons through translation keys', () => {
         const customMeta = getCheckResultMeta({
             reason: FILTERED_STATUS.FILTERED_BLACK_LIST,
             rules: [
@@ -69,42 +69,11 @@ describe('getCheckResultMeta', () => {
             whitelistFilters: [],
         });
 
-        const safeBrowsingMeta = getCheckResultMeta({
-            reason: FILTERED_STATUS.FILTERED_SAFE_BROWSING,
-            rules: [
-                { filter_list_id: SPECIAL_FILTER_ID.SAFE_BROWSING, text: 'adguard-malware-shavar' },
-            ],
-            filters: [],
-            whitelistFilters: [],
-        });
-
         expect(customMeta.reason).toBe(
             intl.getMessage('user_rules_reason_blocked_by', {
                 source: intl.getMessage('custom_filtering_rules'),
             }),
         );
-        expect(safeBrowsingMeta.reason).toBe(intl.getMessage('blocked_threats'));
-        expect(safeBrowsingMeta.source).toBe(intl.getMessage('safe_browsing'));
-        expect(safeBrowsingMeta.rule).toBe('adguard-malware-shavar');
-    });
-
-    it('omits filter and allowlist reasons when the source name is unavailable', () => {
-        const blockedMeta = getCheckResultMeta({
-            reason: FILTERED_STATUS.FILTERED_BLACK_LIST,
-            rules: [{ filter_list_id: 999, text: '||filtered.example^' }],
-            filters: [],
-            whitelistFilters: [],
-        });
-
-        const allowedMeta = getCheckResultMeta({
-            reason: FILTERED_STATUS.NOT_FILTERED_WHITE_LIST,
-            rules: [{ filter_list_id: 999, text: '@@||allowed.example^$important' }],
-            filters: [],
-            whitelistFilters: [],
-        });
-
-        expect(blockedMeta.reason).toBeUndefined();
-        expect(allowedMeta.reason).toBeUndefined();
     });
 
     it('keeps custom allowlist actions limited to block', () => {

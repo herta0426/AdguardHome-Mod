@@ -45,19 +45,6 @@ describe('getDetailModalActions', () => {
         ]);
     });
 
-    it('blocked threats → Add to allowlist + Disable Browsing security', () => {
-        expect(getDetailModalActions('blocked_threats', ctx())).toEqual([
-            'add-to-allowlist',
-            'disable-browsing-security',
-        ]);
-    });
-
-    it('parental → Add to allowlist + Disable Parental control', () => {
-        expect(getDetailModalActions('blocked_by_parental_control', ctx())).toEqual(
-            ['add-to-allowlist', 'disable-parental'],
-        );
-    });
-
     it('dns rewrites → Remove + Edit DNS rewrite when rule found', () => {
         expect(
             getDetailModalActions('dns_rewrites', ctx({ hasRewriteRule: true })),
