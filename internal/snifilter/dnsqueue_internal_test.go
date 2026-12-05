@@ -26,7 +26,7 @@ func buildTestQuery(t *testing.T, host string, qtype uint16) (pkt []byte, client
 	data, err := msg.Pack()
 	require.NoError(t, err)
 
-	pkt = buildDNSDatagram6(server.Addr(), client.Addr(), server.Port(), client.Port(), data)
+	pkt = buildDNSDatagram6(client.Addr(), server.Addr(), client.Port(), server.Port(), data)
 
 	return pkt, client, server
 }
@@ -132,7 +132,7 @@ func TestBuildDNSDatagram6Checksum(t *testing.T) {
 	binary.BigEndian.PutUint32(pseudo[0:4], uint32(len(udp)))
 	pseudo[7] = unix.IPPROTO_UDP
 	add(pseudo)
-	add(udp)
+	add(zeroed[dnsIPv6HeaderLen:])
 
 	for sum>>16 != 0 {
 		sum = (sum & 0xffff) + (sum >> 16)
