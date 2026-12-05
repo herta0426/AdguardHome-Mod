@@ -134,6 +134,10 @@ type Params struct {
 	// Ports is the list of TCP ports to inspect.  It must not be empty.
 	Ports []uint16 `yaml:"ports"`
 
+	// HTTPPorts is the list of the plaintext HTTP ports to inspect.  It may
+	// be empty, in which case the Host headers are not inspected.
+	HTTPPorts []uint16 `yaml:"http_ports"`
+
 	// QueueNum is the number of the NFQUEUE queue used to receive the packets.
 	QueueNum uint16 `yaml:"queue_num"`
 }
@@ -147,6 +151,12 @@ func (p *Params) Validate() (err error) {
 	for _, port := range p.Ports {
 		if port == 0 {
 			return fmt.Errorf("ports: invalid port %d", port)
+		}
+	}
+
+	for _, port := range p.HTTPPorts {
+		if port == 0 {
+			return fmt.Errorf("http_ports: invalid port %d", port)
 		}
 	}
 
@@ -218,8 +228,9 @@ type Filter struct {
 	// because of the exhausted budgets.  It's protected by mu.
 	overflowCount uint64
 
-	ports    []uint16
-	queueNum uint16
+	ports     []uint16
+	httpPorts []uint16
+	queueNum  uint16
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -296,8 +307,9 @@ func New(c *Config) (f *Filter, err error) {
 		filter:   c.Filter,
 		flows:    map[flowKey]*flow{},
 		queryLog: c.QueryLog,
-		ports:    slices.Clone(c.Ports),
-		queueNum: c.QueueNum,
+		ports:     slices.Clone(c.Ports),
+		httpPorts: slices.Clone(c.HTTPPorts),
+		queueNum:  c.QueueNum,
 	}
 	f.pktPool.New = func() (v any) { return &packet{} }
 
@@ -362,6 +374,7 @@ func (f *Filter) Start(ctx context.Context) (err error) {
 		ctx,
 		"sni filter started",
 		"ports", f.ports,
+		"http_ports", f.httpPorts,
 		"queue_num", f.queueNum,
 	)
 
@@ -520,7 +533,7 @@ func (f *Filter) inspect(p *packet) (res inspection) {
 	handshake := fl.handshake
 	f.mu.Unlock()
 
-	name, err := sniffSNI(handshake)
+	name, err := f.sniffName(p, handshake)
 	switch {
 	case err == nil && name != "":
 		f.counters.sni.Add(1)
@@ -1070,7 +1083,7 @@ func (f *Filter) flowKeyOf(b []byte) (k flowKey, ok bool) {
 func (f *Filter) needsInspect(b []byte) (ok bool) {
 	// The fast path first: a new connection is only worth a look if it begins
 	// a TLS ClientHello.
-	if f.isTLSHandshake(b) {
+	if f.isTLSHandshake(b) || f.isHTTPRequest(b) {
 		return true
 	}
 
@@ -1132,10 +1145,59 @@ func (f *Filter) isTLSHandshake(b []byte) (ok bool) {
 		payload[5] == tlsHandshakeClientHello
 }
 
+// sniffName returns the host name carried by the beginning of a connection.
+// It dispatches on the destination port: the plaintext HTTP requests are
+// sniffed by their Host header, everything else is treated as TLS.
+func (f *Filter) sniffName(p *packet, data []byte) (name string, err error) {
+	if f.isHTTPPort(p.dst.Port()) {
+		return sniffHost(data)
+	}
+
+	return sniffSNI(data)
+}
+
+// isHTTPRequest checks whether b, a raw IPv4 or IPv6 packet, may carry the
+// beginning of a plaintext HTTP request sent to one of the inspected ports.
+func (f *Filter) isHTTPRequest(b []byte) (ok bool) {
+	if len(f.httpPorts) == 0 {
+		return false
+	}
+
+	proto, ipHdrLen, hdrOK := upperLayer(b)
+	if !hdrOK || proto != ipProtoTCP {
+		return false
+	}
+
+	if b[0]>>4 == 4 && binary.BigEndian.Uint16(b[6:8])&0x1fff != 0 {
+		return false
+	}
+
+	if len(b) < ipHdrLen+tcpHeaderLen {
+		return false
+	}
+
+	tcp := b[ipHdrLen:]
+	if !f.isHTTPPort(binary.BigEndian.Uint16(tcp[2:4])) {
+		return false
+	}
+
+	tcpHdrLen := int(tcp[12]>>4) * 4
+	if tcpHdrLen < tcpHeaderLen || len(tcp) < tcpHdrLen {
+		return false
+	}
+
+	return isHTTPRequestPayload(tcp[tcpHdrLen:])
+}
+
 // isInspectedPort returns true if port is one of the ports the filter looks
 // at.
 func (f *Filter) isInspectedPort(port uint16) (ok bool) {
-	return slices.Contains(f.ports, port)
+	return slices.Contains(f.ports, port) || slices.Contains(f.httpPorts, port)
+}
+
+// isHTTPPort returns true if port carries plaintext HTTP.
+func (f *Filter) isHTTPPort(port uint16) (ok bool) {
+	return slices.Contains(f.httpPorts, port)
 }
 
 // parsePacket parses a raw IPv4 or IPv6 packet and returns its TCP part.  b
