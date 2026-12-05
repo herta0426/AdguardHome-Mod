@@ -60,6 +60,8 @@ type homeContext struct {
 
 	sniFilter *snifilter.Filter // SNI filtering module
 
+	dnsQueue *snifilter.DNSQueue // IPv6 DNS blocking module
+
 	// sniLock protects sniFilter, which is started and stopped both on
 	// startup and on configuration changes.
 	sniLock sync.Mutex

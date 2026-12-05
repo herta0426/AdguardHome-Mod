@@ -511,8 +511,9 @@ var config = &configuration{
 		},
 	},
 	SNIFilter: snifilter.Params{
-		QueueNum: defaultSNIQueueNum,
-		Ports:    []uint16{443, 8443},
+		QueueNum:    defaultSNIQueueNum,
+		DNSQueueNum: 0,
+		Ports:       []uint16{443, 8443},
 	},
 	OSConfig:      &osConfig{},
 	SchemaVersion: configmigrate.LastSchemaVersion,
