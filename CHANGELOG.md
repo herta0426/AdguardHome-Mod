@@ -32,6 +32,14 @@
 
 ### 移除
 
+- 「家长控制」与「安全浏览」两个检查整体删除：
+  - 后端：`internal/filtering/hashprefix/**`（哈希前缀查询客户端）、`filtering.Checker` 接口、`filtering.Config` 里的两个 checker 与 `Settings` 里的两个开关，以及 host 判定流水线里的这两项。
+  - 接口：`/control/parental/{enable,disable,status}`、`/control/safebrowsing/{enable,disable,status}` 六个接口，连同 `openapi/openapi.yaml` 的 tag、路径与 `blocked_parental`/`blocked_safebrowsing` 两个筛选值。
+  - 配置与客户端：`parental_enabled`/`safebrowsing_enabled`、`parental_block_host`/`safebrowsing_block_host`、两个 cache size，以及每个客户端的同名开关（yaml 与 JSON 各一份）；老配置里残留的键会被忽略，不影响启动。
+  - 统计：`/control/stats` 的 `replaced_parental`、`replaced_safebrowsing`、`num_replaced_parental`、`num_replaced_safebrowsing` 四个字段。
+  - 前端：自定义规则页与查询日志详情页的「禁用家长控制 / 禁用安全浏览」动作、查询日志的「威胁 / 家长控制」原因筛选，以及配套的 26 个语言键。
+  - 编号保留：`filtering.Reason` 的 4、5 与 `stats.Result` 的 3–5 改为占位符，查询日志与统计文件按数值存储，重排会让历史记录错位。
+- 页脚去掉「隐私政策 / 报告错误 / 更新日志」三条指向上游站点的链接。
 - 「DHCP」功能整体删除，不再只是删界面：
   - 后端：`internal/dhcpd/**`（DHCPv4/v6 服务器、租约库、静态租约、RA，约 4200 行）、它依赖的 `internal/dhcpsvc/**`，以及 `internal/aghnet` 里只服务于 DHCP 的探测代码。
   - 接口：`/control/dhcp/status|interfaces|set_config|find_active_dhcp|add_static_lease|remove_static_lease|update_static_lease|reset|reset_leases` 九个接口，以及 `openapi/openapi.yaml`、`AGHTechDoc.md` 里对应的描述。
