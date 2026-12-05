@@ -226,6 +226,19 @@ func startSNIFilterLocked(
 
 	globalContext.sniFilter = sni
 
+	if num := config.SNIFilter.DNSQueueNum; num != 0 {
+		queue := snifilter.NewDNSQueue(l.With(slogutil.KeyPrefix, "dnsqueue"), dnsFilter, num)
+
+		err = queue.Start(ctx)
+		if err != nil {
+			// The DNS blocking is optional as well, so a failure here leaves
+			// the SNI filter running and the DNS queries untouched.
+			l.ErrorContext(ctx, "starting the dns queue", slogutil.KeyError, err)
+		} else {
+			globalContext.dnsQueue = queue
+		}
+	}
+
 	return nil
 }
 
@@ -241,6 +254,13 @@ func closeSNIFilter(ctx context.Context, l *slog.Logger) {
 // closeSNIFilterLocked stops the SNI filtering module, if it's running.
 // globalContext.sniLock must be held.  l must not be nil.
 func closeSNIFilterLocked(ctx context.Context, l *slog.Logger) {
+	if globalContext.dnsQueue != nil {
+		globalContext.dnsQueue.Shutdown()
+		globalContext.dnsQueue = nil
+
+		l.DebugContext(ctx, "dns queue is closed")
+	}
+
 	if globalContext.sniFilter == nil {
 		return
 	}

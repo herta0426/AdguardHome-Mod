@@ -136,6 +136,10 @@ type Params struct {
 
 	// QueueNum is the number of the NFQUEUE queue used to receive the packets.
 	QueueNum uint16 `yaml:"queue_num"`
+
+	// DNSQueueNum is the number of the NFQUEUE queue used to receive the IPv6
+	// DNS queries.  Zero disables the DNS queue.
+	DNSQueueNum uint16 `yaml:"dns_queue_num"`
 }
 
 // Validate returns an error if p isn't valid.
