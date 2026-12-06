@@ -46,8 +46,9 @@ const (
 	queueReadTimeout = 100 * time.Millisecond
 
 	// queueWriteTimeout is the time the queue waits to hand the packet over
-	// to the kernel.
-	queueWriteTimeout = 20 * time.Millisecond
+	// to the kernel.  A busy queue under a flood needs more than a few
+	// milliseconds to take a verdict, and a missed one is a lost packet.
+	queueWriteTimeout = 100 * time.Millisecond
 )
 
 // eventFDValue is the value written to the eventfds used as wakeup and queue

@@ -668,7 +668,11 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 			setErr,
 		)
 
-		return 1
+		// A verdict the kernel does not take in time is a lost packet, not a
+		// reason to stop serving the whole queue: the packets then pile up
+		// unanswered and every DNS query of the host times out.  Keep
+		// receiving, and let the kernel deal with the one that was missed.
+		return 0
 	}
 
 	return 0

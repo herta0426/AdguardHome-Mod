@@ -5,10 +5,13 @@ package snifilter
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"net/netip"
 	"testing"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/florianl/go-nfqueue/v2"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -549,4 +552,21 @@ func TestQuestionHost(t *testing.T) {
 			assert.Equal(t, tc.want, questionHost(tc.name))
 		})
 	}
+}
+func TestDNSQueueHandlePacketVerdictError(t *testing.T) {
+	t.Parallel()
+
+	id := uint32(7)
+	payload := []byte("not a dns message")
+
+	q := newTestQueue()
+	q.logger = slogutil.NewDiscardLogger()
+
+	attr := nfqueue.Attribute{PacketID: &id, Payload: &payload}
+	setter := &testVerdictSetter{err: errors.New("netlink send: i/o timeout")}
+
+	// A verdict the kernel does not take must not stop the receive loop: the
+	// packets would pile up unanswered and every query would time out.
+	assert.Zero(t, q.handlePacket(setter, attr))
+	assert.Equal(t, 1, setter.calls)
 }
