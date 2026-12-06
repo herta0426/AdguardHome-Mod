@@ -53,6 +53,18 @@ func ipsFromRules(resRules []*filtering.ResultRule) (ips []netip.Addr) {
 	return ips
 }
 
+// NewMsgBlocked returns the response AdGuard Home sends for req when the
+// filtering rules that match it produced res.  It's the same response the DNS
+// server sends itself, so a query blocked outside of it, in the netfilter
+// queue, looks no different to the client.  req and res must not be nil.
+func (s *Server) NewMsgBlocked(
+	ctx context.Context,
+	req *dns.Msg,
+	res *filtering.Result,
+) (resp *dns.Msg) {
+	return s.genDNSFilterMessage(ctx, s.logger, &proxy.DNSContext{Req: req}, res)
+}
+
 // genDNSFilterMessage generates a filtered response to req for the filtering
 // result res.  l, dctx, and res must not be nil.
 func (s *Server) genDNSFilterMessage(

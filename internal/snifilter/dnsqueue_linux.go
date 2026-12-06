@@ -186,21 +186,22 @@ func parseDNSQueryTCP6(pkt []byte, src, dst netip.Addr) (q *dnsQuery, ok bool) {
 	}, true
 }
 
-// nodataMaker builds the response to a query whose name matches the filtering
-// rules.  It's implemented by *dnsforward.Server, so that the answer is the
-// same one the DNS server itself would send, negative caching and all.
-type nodataMaker interface {
-	NewMsgNODATA(req *dns.Msg) (resp *dns.Msg)
+// blockResponder builds the response to a query whose name matches the
+// filtering rules.  It's implemented by *dnsforward.Server, so that the answer
+// is the same one the DNS server itself would send, blocking mode and all.
+type blockResponder interface {
+	NewMsgBlocked(ctx context.Context, req *dns.Msg, res *filtering.Result) (resp *dns.Msg)
 }
 
-// nodataResponse returns the response that answers q with the empty response of
-// the DNS server, or nil if the message cannot be built.
-func (q *DNSQueue) nodataResponse(query *dnsQuery) (pkt []byte) {
-	if q.nodata == nil {
+// blockedResponse returns the datagram that answers query with the response of
+// the DNS server for the blocking mode currently in effect, or nil if it cannot
+// be built.
+func (q *DNSQueue) blockedResponse(query *dnsQuery, res *filtering.Result) (pkt []byte) {
+	if q.responder == nil {
 		return nil
 	}
 
-	resp := q.nodata.NewMsgNODATA(query.msg)
+	resp := q.responder.NewMsgBlocked(q.ctx, query.msg, res)
 	if resp == nil {
 		return nil
 	}
@@ -434,9 +435,13 @@ type DNSQueue struct {
 	// socket could not be opened.  It's protected by mu.
 	raw6 int
 
-	// nodata builds the response to a blocked query.  It's never nil for a
+	// responder builds the response to a blocked query.  It's never nil for a
 	// queue created by [NewDNSQueue].
-	nodata nodataMaker
+	responder blockResponder
+
+	// ctx is the context the queue was started with.  It's used to build the
+	// responses, so it's never nil while the queue runs.
+	ctx context.Context
 
 	// nf is the netfilter queue.  It's protected by mu.
 	nf *nfqueue.Nfqueue
@@ -450,13 +455,13 @@ type DNSQueue struct {
 func NewDNSQueue(
 	l *slog.Logger,
 	f *filtering.DNSFilter,
-	nodata nodataMaker,
+	responder blockResponder,
 	queueNum uint16,
 ) (q *DNSQueue) {
 	return &DNSQueue{
-		logger:   l,
-		filter:   f,
-		nodata:   nodata,
+		logger:    l,
+		filter:    f,
+		responder: responder,
 		raw4:     -1,
 		raw6:     -1,
 		queueNum: queueNum,
@@ -542,6 +547,7 @@ func (q *DNSQueue) Start(ctx context.Context) (err error) {
 
 	q.mu.Lock()
 	q.nf = nf
+	q.ctx = ctx
 	q.mu.Unlock()
 
 	q.logger.InfoContext(ctx, "dns queue started", "queue_num", q.queueNum)
@@ -592,9 +598,12 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 	verdict := nfqueue.NfAccept
 
 	query, ok := parseDNSQuery(*a.Payload)
-	if ok && q.isBlocked(query) {
-		if pkt := q.nodataResponse(query); pkt != nil && q.send(pkt, query.client.Addr()) {
-			verdict = nfqueue.NfDrop
+	if ok {
+		if res := q.filterResult(query); res != nil {
+			pkt := q.blockedResponse(query, res)
+			if pkt != nil && q.send(pkt, query.client.Addr()) {
+				verdict = nfqueue.NfDrop
+			}
 		}
 	}
 
@@ -614,11 +623,12 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 	return 0
 }
 
-// isBlocked returns true if the question of query matches the filtering rules.
-func (q *DNSQueue) isBlocked(query *dnsQuery) (blocked bool) {
+// filterResult returns the filtering result of query if its question matches
+// the rules, and nil otherwise.
+func (q *DNSQueue) filterResult(query *dnsQuery) (res *filtering.Result) {
 	question := query.msg.Question[0]
 
-	res, err := q.filter.CheckHostRules(question.Name, question.Qtype, q.filter.Settings())
+	result, err := q.filter.CheckHostRules(question.Name, question.Qtype, q.filter.Settings())
 	if err != nil {
 		q.logger.Debug(
 			"checking the dns question",
@@ -628,10 +638,14 @@ func (q *DNSQueue) isBlocked(query *dnsQuery) (blocked bool) {
 			err,
 		)
 
-		return false
+		return nil
 	}
 
-	return res.IsFiltered
+	if !result.IsFiltered {
+		return nil
+	}
+
+	return &result
 }
 
 // send injects pkt towards to and reports whether it was sent.

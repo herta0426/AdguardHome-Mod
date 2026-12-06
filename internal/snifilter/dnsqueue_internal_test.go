@@ -3,21 +3,27 @@
 package snifilter
 
 import (
+	"context"
 	"encoding/binary"
 	"net/netip"
 	"testing"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
 
-// testNODATA builds the response the way the DNS server does it.
-type testNODATA struct{}
+// testResponder builds an empty response the way the DNS server does it.
+type testResponder struct{}
 
-// NewMsgNODATA implements the [nodataMaker] interface.
-func (testNODATA) NewMsgNODATA(req *dns.Msg) (resp *dns.Msg) {
+// NewMsgBlocked implements the [blockResponder] interface.
+func (testResponder) NewMsgBlocked(
+	_ context.Context,
+	req *dns.Msg,
+	_ *filtering.Result,
+) (resp *dns.Msg) {
 	resp = (&dns.Msg{}).SetReply(req)
 	resp.Rcode = dns.RcodeSuccess
 	resp.Answer = nil
@@ -27,12 +33,13 @@ func (testNODATA) NewMsgNODATA(req *dns.Msg) (resp *dns.Msg) {
 	return resp
 }
 
-// newTestQueue returns a queue that answers through testNODATA.
+// newTestQueue returns a queue that answers through testResponder.
 func newTestQueue() (q *DNSQueue) {
 	return &DNSQueue{
-		nodata: testNODATA{},
-		raw4:   -1,
-		raw6:   -1,
+		responder: testResponder{},
+		ctx:       context.Background(),
+		raw4:      -1,
+		raw6:      -1,
 	}
 }
 
@@ -128,7 +135,7 @@ func TestNodataResponse(t *testing.T) {
 		query, ok := parseDNSQuery(buildTestQuery(t, "blocked.example", dns.TypeAAAA, v6Client, v6Server))
 		require.True(t, ok)
 
-		resp := newTestQueue().nodataResponse(query)
+		resp := newTestQueue().blockedResponse(query, &filtering.Result{IsFiltered: true})
 		require.NotNil(t, resp)
 
 		assert.Equal(t, byte(6), resp[0]>>4)
@@ -154,7 +161,7 @@ func TestNodataResponse(t *testing.T) {
 		query, ok := parseDNSQuery(buildTestQuery(t, "blocked.example", dns.TypeA, v4Client, v4Server))
 		require.True(t, ok)
 
-		resp := newTestQueue().nodataResponse(query)
+		resp := newTestQueue().blockedResponse(query, &filtering.Result{IsFiltered: true})
 		require.NotNil(t, resp)
 
 		assert.Equal(t, byte(4), resp[0]>>4)
@@ -404,7 +411,7 @@ func TestNodataResponseTCP(t *testing.T) {
 	query, ok := parseDNSQuery(pkt)
 	require.True(t, ok)
 
-	resp := newTestQueue().nodataResponse(query)
+	resp := newTestQueue().blockedResponse(query, &filtering.Result{IsFiltered: true})
 	require.NotNil(t, resp)
 
 	// The response goes from the server to the client over TCP.
