@@ -648,12 +648,12 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 	query, ok := parseDNSQuery(*a.Payload)
 	if ok {
 		if res := q.filterResult(query); res != nil {
-			verdict = q.drop(query, res)
+			verdict = q.drop(query, res, true)
 		} else if q.hidesECH(query) {
 			verdict = q.drop(query, &filtering.Result{
 				IsFiltered: true,
 				Reason:     filtering.FilteredBlockList,
-			})
+			}, false)
 		}
 	}
 
@@ -691,7 +691,9 @@ func (q *DNSQueue) hidesECH(query *dnsQuery) (ok bool) {
 }
 
 // drop answers the blocked query, records it, and returns the verdict to set.
-func (q *DNSQueue) drop(query *dnsQuery, res *filtering.Result) (verdict int) {
+// countStats tells if the answer counts as a filtered one in the statistics; a
+// query withheld for another reason, like the ech parameter, does not.
+func (q *DNSQueue) drop(query *dnsQuery, res *filtering.Result, countStats bool) (verdict int) {
 	resp := q.blockedMessage(query, res)
 	if resp == nil {
 		return nfqueue.NfAccept
@@ -702,7 +704,7 @@ func (q *DNSQueue) drop(query *dnsQuery, res *filtering.Result) (verdict int) {
 		return nfqueue.NfAccept
 	}
 
-	q.logBlocked(query, resp, res)
+	q.logBlocked(query, resp, res, countStats)
 
 	return nfqueue.NfDrop
 }
@@ -710,7 +712,12 @@ func (q *DNSQueue) drop(query *dnsQuery, res *filtering.Result) (verdict int) {
 // logBlocked writes the blocked query into the query log and the statistics,
 // so that it shows up in the web interface the same way a query blocked by the
 // DNS server does.
-func (q *DNSQueue) logBlocked(query *dnsQuery, resp *dns.Msg, res *filtering.Result) {
+func (q *DNSQueue) logBlocked(
+	query *dnsQuery,
+	resp *dns.Msg,
+	res *filtering.Result,
+	countStats bool,
+) {
 	question := query.msg.Question[0]
 	clientIP := net.IP(query.client.Addr().AsSlice())
 
@@ -723,7 +730,9 @@ func (q *DNSQueue) logBlocked(query *dnsQuery, resp *dns.Msg, res *filtering.Res
 		})
 	}
 
-	if q.stats != nil {
+	// The ECH answer is withheld, not filtered by a rule, so it must not move
+	// the filtered counter of the statistics.
+	if q.stats != nil && countStats {
 		e := &stats.Entry{
 			Domain: aghnet.NormalizeDomain(question.Name),
 			Client: clientIP.String(),
