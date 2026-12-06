@@ -747,7 +747,13 @@ func (q *DNSQueue) logBlocked(query *dnsQuery, resp *dns.Msg, res *filtering.Res
 func (q *DNSQueue) filterResult(query *dnsQuery) (res *filtering.Result) {
 	question := query.msg.Question[0]
 
-	result, err := q.filter.CheckHostRules(question.Name, question.Qtype, q.filter.Settings())
+	// Settings carries the filtering flag, but not the protection one, and
+	// the rules are only applied while the protection is on, see
+	// [filtering.DNSFilter.CheckHostRules].
+	setts := q.filter.Settings()
+	setts.ProtectionEnabled = true
+
+	result, err := q.filter.CheckHostRules(question.Name, question.Qtype, setts)
 	if err != nil {
 		q.logger.Debug(
 			"checking the dns question",
