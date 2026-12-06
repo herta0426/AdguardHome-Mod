@@ -259,6 +259,7 @@ func syncDNSQueueLocked(
 		Responder: globalContext.dnsServer,
 		QueryLog:  globalContext.queryLog,
 		Stats:     globalContext.stats,
+		StripECH:  config.DNS.StripECH,
 		QueueNum:  num,
 	})
 

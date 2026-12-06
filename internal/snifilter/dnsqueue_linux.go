@@ -458,6 +458,10 @@ type DNSQueue struct {
 	// stats counts the blocked queries.  It's optional.
 	stats stats.Interface
 
+	// stripECH tells if an HTTPS query must be answered empty, so that the
+	// client never receives the ech parameter.
+	stripECH bool
+
 	// ctx is the context the queue was started with.  It's used to build the
 	// responses, so it's never nil while the queue runs.
 	ctx context.Context
@@ -487,6 +491,11 @@ type DNSQueueConfig struct {
 	// Stats counts the blocked queries.  It's optional.
 	Stats stats.Interface
 
+	// StripECH tells if the ech parameter must be kept away from the client.
+	// A response never passes through this queue, so an HTTPS query is
+	// answered empty instead of being let through to fetch it.
+	StripECH bool
+
 	// QueueNum is the netfilter queue number.
 	QueueNum uint16
 }
@@ -500,6 +509,7 @@ func NewDNSQueue(conf *DNSQueueConfig) (q *DNSQueue) {
 		responder: conf.Responder,
 		qlog:      conf.QueryLog,
 		stats:     conf.Stats,
+		stripECH:  conf.StripECH,
 		raw4:      -1,
 		raw6:      -1,
 		queueNum:  conf.QueueNum,
@@ -639,6 +649,11 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 	if ok {
 		if res := q.filterResult(query); res != nil {
 			verdict = q.drop(query, res)
+		} else if q.hidesECH(query) {
+			verdict = q.drop(query, &filtering.Result{
+				IsFiltered: true,
+				Reason:     filtering.FilteredBlockList,
+			})
 		}
 	}
 
@@ -656,6 +671,23 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 	}
 
 	return 0
+}
+
+// hidesECH returns true if query asks for a record that would carry the ech
+// parameter and that parameter must be kept from the client.  The response to
+// such a query never goes through this queue, so the only way to strip it here
+// is to answer the query empty.
+func (q *DNSQueue) hidesECH(query *dnsQuery) (ok bool) {
+	if !q.stripECH {
+		return false
+	}
+
+	switch qt := query.msg.Question[0].Qtype; qt {
+	case dns.TypeHTTPS, dns.TypeSVCB:
+		return true
+	default:
+		return false
+	}
 }
 
 // drop answers the blocked query, records it, and returns the verdict to set.
