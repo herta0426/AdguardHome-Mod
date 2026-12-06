@@ -15,6 +15,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// testClientACK is the acknowledgement number of the segments the tests build,
+// so that a wrong sequence number in the response is caught.
+const testClientACK uint32 = 0x55667788
+
 // testResponder builds an empty response the way the DNS server does it.
 type testResponder struct{}
 
@@ -254,12 +258,12 @@ func TestBuildDNSDatagramChecksum(t *testing.T) {
 }
 
 // buildTestTCPQuery6 returns the IPv6 TCP segment with the sequence number seq
-// that carries the query for host.
+// and the acknowledgement number ack that carries the query for host.
 func buildTestTCPQuery6(
 	t *testing.T,
 	host string,
 	client, server netip.AddrPort,
-	seq uint32,
+	seq, ack uint32,
 ) (pkt []byte) {
 	t.Helper()
 
@@ -278,7 +282,7 @@ func buildTestTCPQuery6(
 	pkt = binary.BigEndian.AppendUint16(pkt, client.Port())
 	pkt = binary.BigEndian.AppendUint16(pkt, server.Port())
 	pkt = binary.BigEndian.AppendUint32(pkt, seq)
-	pkt = binary.BigEndian.AppendUint32(pkt, 0)
+	pkt = binary.BigEndian.AppendUint32(pkt, ack)
 	pkt = append(pkt, byte(tcpHeaderLen/4)<<4, tcpFlagPSH|tcpFlagACK, 0xff, 0xff, 0, 0, 0, 0)
 	// The two-byte message length that precedes the message itself.
 	pkt = binary.BigEndian.AppendUint16(pkt, uint16(len(data)))
@@ -307,7 +311,7 @@ func TestParseDNSQueryTCP6(t *testing.T) {
 	server := netip.MustParseAddrPort("[2001:db8::53]:53")
 	seq := uint32(0x00c0ffee)
 
-	pkt := buildTestTCPQuery6(t, "example.org", client, server, seq)
+	pkt := buildTestTCPQuery6(t, "example.org", client, server, seq, testClientACK)
 
 	query, ok := parseDNSQuery(pkt)
 	require.True(t, ok)
@@ -315,6 +319,7 @@ func TestParseDNSQueryTCP6(t *testing.T) {
 	assert.Equal(t, server, query.server)
 	require.NotNil(t, query.tcp)
 	assert.Equal(t, seq, query.tcp.seq)
+	assert.Equal(t, testClientACK, query.tcp.ack)
 	assert.Equal(t, "example.org.", query.msg.Question[0].Name)
 
 	// A UDP query carries no TCP metadata.
@@ -352,7 +357,7 @@ func TestParseDNSQueryTCP6Rejects(t *testing.T) {
 	t.Run("truncated_copy", func(t *testing.T) {
 		t.Parallel()
 
-		pkt := buildTestTCPQuery6(t, "example.org", client, server, 100)
+		pkt := buildTestTCPQuery6(t, "example.org", client, server, 100, testClientACK)
 		pkt = pkt[:len(pkt)-4]
 
 		_, ok := parseDNSQuery(pkt)
@@ -362,7 +367,7 @@ func TestParseDNSQueryTCP6Rejects(t *testing.T) {
 	t.Run("response", func(t *testing.T) {
 		t.Parallel()
 
-		pkt := buildTestTCPQuery6(t, "example.org", client, server, 100)
+		pkt := buildTestTCPQuery6(t, "example.org", client, server, 100, testClientACK)
 		// Flip the QR bit of the DNS message that follows the length prefix.
 		tcpPayload(t, pkt)[dnsTCPLenPrefix+2] |= 0x80
 
@@ -406,7 +411,7 @@ func TestNodataResponseTCP(t *testing.T) {
 	server := netip.MustParseAddrPort("[2001:db8::53]:53")
 	seq := uint32(0x11223344)
 
-	pkt := buildTestTCPQuery6(t, "example.org", client, server, seq)
+	pkt := buildTestTCPQuery6(t, "example.org", client, server, seq, testClientACK)
 
 	query, ok := parseDNSQuery(pkt)
 	require.True(t, ok)
@@ -437,9 +442,86 @@ func TestNodataResponseTCP(t *testing.T) {
 	assert.Empty(t, msg.Answer)
 	assert.Equal(t, "example.org.", msg.Question[0].Name)
 
-	// The response acknowledges the bytes the query occupied and starts right
-	// after them.
+	// The response starts at the sequence number the client acknowledged and
+	// acknowledges the bytes the query occupied.
 	queryPayloadLen := uint32(len(tcpPayload(t, pkt)))
-	assert.Equal(t, seq+queryPayloadLen, binary.BigEndian.Uint32(tcp[4:8]))
-	assert.Equal(t, seq+1, binary.BigEndian.Uint32(tcp[8:12]))
+	assert.Equal(t, testClientACK, binary.BigEndian.Uint32(tcp[4:8]))
+	assert.Equal(t, seq+queryPayloadLen, binary.BigEndian.Uint32(tcp[8:12]))
+}
+// TestBuildDNSDatagramChecksumLargePayload checks the pseudo header of a
+// datagram whose payload does not fit into the low byte of the length, which is
+// the case for any blocked response with a full authority section.
+func TestBuildDNSDatagramChecksumLargePayload(t *testing.T) {
+	t.Parallel()
+
+	payload := make([]byte, 300)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+
+	testCases := []struct {
+		name         string
+		src, dst     netip.Addr
+		ipHdr, csOff int
+	}{{
+		name:  "ipv4",
+		src:   netip.MustParseAddr("192.0.2.53"),
+		dst:   netip.MustParseAddr("192.0.2.10"),
+		ipHdr: dnsIPv4HeaderLen,
+		csOff: 6,
+	}, {
+		name:  "ipv6",
+		src:   netip.MustParseAddr("2001:db8::53"),
+		dst:   netip.MustParseAddr("2001:db8::1"),
+		ipHdr: dnsIPv6HeaderLen,
+		csOff: 6,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			pkt := buildDNSDatagram(tc.src, tc.dst, 53, 5353, payload)
+			udp := pkt[tc.ipHdr:]
+			require.Len(t, udp, dnsUDPHeaderLen+len(payload))
+
+			got := binary.BigEndian.Uint16(udp[tc.csOff : tc.csOff+2])
+			require.NotZero(t, got)
+
+			zeroed := make([]byte, len(pkt))
+			copy(zeroed, pkt)
+			copy(zeroed[tc.ipHdr+tc.csOff:tc.ipHdr+tc.csOff+2], []byte{0, 0})
+
+			var sum uint32
+			add := func(b []byte) {
+				for i := 0; i+1 < len(b); i += 2 {
+					sum += uint32(binary.BigEndian.Uint16(b[i : i+2]))
+				}
+
+				if len(b)%2 != 0 {
+					sum += uint32(b[len(b)-1]) << 8
+				}
+			}
+
+			if tc.ipHdr == dnsIPv6HeaderLen {
+				add(zeroed[8:24])
+				add(zeroed[24:40])
+			} else {
+				add(zeroed[12:16])
+				add(zeroed[16:20])
+			}
+
+			pseudo := make([]byte, 8)
+			binary.BigEndian.PutUint32(pseudo[0:4], uint32(len(udp)))
+			pseudo[7] = unix.IPPROTO_UDP
+			add(pseudo)
+			add(zeroed[tc.ipHdr:])
+
+			for sum>>16 != 0 {
+				sum = (sum & 0xffff) + (sum >> 16)
+			}
+
+			assert.Equal(t, uint16(^sum), got)
+		})
+	}
 }

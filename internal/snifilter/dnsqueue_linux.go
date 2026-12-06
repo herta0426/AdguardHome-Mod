@@ -64,6 +64,10 @@ type dnsTCPMeta struct {
 	// seq is the sequence number of the segment that carried the query.
 	seq uint32
 
+	// ack is the acknowledgement number of that segment, which is the first
+	// byte the client expects from the server.
+	ack uint32
+
 	// payloadLen is the number of the bytes of that segment the response
 	// acknowledges.
 	payloadLen int
@@ -185,6 +189,7 @@ func parseDNSQueryTCP6(pkt []byte, src, dst netip.Addr) (q *dnsQuery, ok bool) {
 		msg:    msg,
 		tcp: &dnsTCPMeta{
 			seq:        binary.BigEndian.Uint32(tcp[4:8]),
+			ack:        binary.BigEndian.Uint32(tcp[8:12]),
 			payloadLen: len(tcp) - dataOff,
 		},
 	}, true
@@ -217,15 +222,16 @@ func packResponse(query *dnsQuery, resp *dns.Msg) (pkt []byte) {
 	}
 
 	if query.tcp != nil {
-		// The answer starts after the bytes the query occupied and
-		// acknowledges its first one, see RFC 9293.
+		// The server sends from the sequence number the client already
+		// acknowledged and acknowledges the bytes the query occupied, see
+		// RFC 9293.
 		return buildDNSDatagramTCP6(
 			query.server.Addr(),
 			query.client.Addr(),
 			query.server.Port(),
 			query.client.Port(),
+			query.tcp.ack,
 			query.tcp.seq+uint32(query.tcp.payloadLen),
-			query.tcp.seq+1,
 			data,
 		)
 	}
@@ -298,7 +304,7 @@ func buildDNSDatagram4(
 	cs.add(dst4[:])
 	// The zero field and the protocol, see RFC 768.
 	cs.add([]byte{0, unix.IPPROTO_UDP})
-	cs.add([]byte{0, uint8(udpLen)})
+	cs.add([]byte{byte(udpLen >> 8), byte(udpLen)})
 	cs.add(udp)
 
 	sum := cs.value()
@@ -338,7 +344,9 @@ func buildDNSDatagram6(
 	cs.add(src16[:])
 	cs.add(dst16[:])
 	// The upper-layer packet length, see RFC 8200.
-	cs.add([]byte{0, 0, 0, uint8(udpLen)})
+	length := make([]byte, 4)
+	binary.BigEndian.PutUint32(length, uint32(udpLen))
+	cs.add(length)
 	cs.add([]byte{0, 0, 0, unix.IPPROTO_UDP})
 	cs.add(header)
 
