@@ -149,6 +149,14 @@ func TestIsRecoverableQueueError(t *testing.T) {
 		err:  &netlink.OpError{Op: "receive", Err: os.ErrDeadlineExceeded},
 		want: true,
 	}, {
+		name: "enobufs",
+		err:  fmt.Errorf("receiving: %w", unix.ENOBUFS),
+		want: true,
+	}, {
+		name: "netlink_enobufs",
+		err:  &netlink.OpError{Op: "receive", Err: unix.ENOBUFS},
+		want: true,
+	}, {
 		name: "wrapped_deadline",
 		err: fmt.Errorf(
 			"receiving: %w",

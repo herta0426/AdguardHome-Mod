@@ -209,9 +209,18 @@ func signalQueueStopped(fd int) {
 	}
 }
 
-// isRecoverableQueueError reports whether err is a timeout or a temporary
-// netlink error, which must not stop the receive loop.
+// isRecoverableQueueError reports whether err is a timeout, a temporary
+// netlink error, or a receive buffer overflow, which must not stop the receive
+// loop.
+//
+// ENOBUFS is what a flood of packets produces: the kernel has no room for the
+// next one, so the call fails, but the socket stays valid and the loop must
+// keep receiving.  Treating it as fatal is what silently stopped the queue.
 func isRecoverableQueueError(err error) (ok bool) {
+	if errors.Is(err, unix.ENOBUFS) {
+		return true
+	}
+
 	opErr := &netlink.OpError{}
 
 	return errors.As(err, &opErr) && (opErr.Timeout() || opErr.Temporary())
