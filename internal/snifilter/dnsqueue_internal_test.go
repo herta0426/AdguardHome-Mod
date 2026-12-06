@@ -135,7 +135,7 @@ func TestNodataResponse(t *testing.T) {
 		query, ok := parseDNSQuery(buildTestQuery(t, "blocked.example", dns.TypeAAAA, v6Client, v6Server))
 		require.True(t, ok)
 
-		resp := newTestQueue().blockedResponse(query, &filtering.Result{IsFiltered: true})
+		resp := packResponse(query, newTestQueue().blockedMessage(query, &filtering.Result{IsFiltered: true}))
 		require.NotNil(t, resp)
 
 		assert.Equal(t, byte(6), resp[0]>>4)
@@ -161,7 +161,7 @@ func TestNodataResponse(t *testing.T) {
 		query, ok := parseDNSQuery(buildTestQuery(t, "blocked.example", dns.TypeA, v4Client, v4Server))
 		require.True(t, ok)
 
-		resp := newTestQueue().blockedResponse(query, &filtering.Result{IsFiltered: true})
+		resp := packResponse(query, newTestQueue().blockedMessage(query, &filtering.Result{IsFiltered: true}))
 		require.NotNil(t, resp)
 
 		assert.Equal(t, byte(4), resp[0]>>4)
@@ -411,7 +411,7 @@ func TestNodataResponseTCP(t *testing.T) {
 	query, ok := parseDNSQuery(pkt)
 	require.True(t, ok)
 
-	resp := newTestQueue().blockedResponse(query, &filtering.Result{IsFiltered: true})
+	resp := packResponse(query, newTestQueue().blockedMessage(query, &filtering.Result{IsFiltered: true}))
 	require.NotNil(t, resp)
 
 	// The response goes from the server to the client over TCP.

@@ -7,10 +7,14 @@ import (
 	"encoding/binary"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"sync"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
+	"github.com/AdguardTeam/AdGuardHome/internal/querylog"
+	"github.com/AdguardTeam/AdGuardHome/internal/stats"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/florianl/go-nfqueue/v2"
 	"github.com/miekg/dns"
@@ -193,19 +197,20 @@ type blockResponder interface {
 	NewMsgBlocked(ctx context.Context, req *dns.Msg, res *filtering.Result) (resp *dns.Msg)
 }
 
-// blockedResponse returns the datagram that answers query with the response of
-// the DNS server for the blocking mode currently in effect, or nil if it cannot
-// be built.
-func (q *DNSQueue) blockedResponse(query *dnsQuery, res *filtering.Result) (pkt []byte) {
+// blockedMessage returns the response of the DNS server for the blocking mode
+// currently in effect, or nil if it cannot be built.
+func (q *DNSQueue) blockedMessage(query *dnsQuery, res *filtering.Result) (resp *dns.Msg) {
 	if q.responder == nil {
 		return nil
 	}
 
-	resp := q.responder.NewMsgBlocked(q.ctx, query.msg, res)
-	if resp == nil {
-		return nil
-	}
+	return q.responder.NewMsgBlocked(q.ctx, query.msg, res)
+}
 
+// packResponse returns the packet that carries resp to the client that sent
+// query.  It's the IPv4 or IPv6 datagram, or the TCP segment when the query
+// arrived over TCP.
+func packResponse(query *dnsQuery, resp *dns.Msg) (pkt []byte) {
 	data, err := resp.Pack()
 	if err != nil {
 		return nil
@@ -439,6 +444,12 @@ type DNSQueue struct {
 	// queue created by [NewDNSQueue].
 	responder blockResponder
 
+	// qlog records the blocked queries.  It may be nil.
+	qlog querylog.QueryLog
+
+	// stats counts the blocked queries.  It's optional.
+	stats stats.Interface
+
 	// ctx is the context the queue was started with.  It's used to build the
 	// responses, so it's never nil while the queue runs.
 	ctx context.Context
@@ -450,21 +461,40 @@ type DNSQueue struct {
 	queueNum uint16
 }
 
-// NewDNSQueue returns a new queue that answers the blocked DNS queries with an
-// empty response built by nodata.  l, f, and nodata must not be nil.
-func NewDNSQueue(
-	l *slog.Logger,
-	f *filtering.DNSFilter,
-	responder blockResponder,
-	queueNum uint16,
-) (q *DNSQueue) {
+// DNSQueueConfig are the dependencies of [DNSQueue].  Logger, Filter, and
+// Responder must not be nil; QueryLog and Stats are optional.
+type DNSQueueConfig struct {
+	// Logger is used for the queue messages.
+	Logger *slog.Logger
+
+	// Filter is the filtering engine the queries are checked against.
+	Filter *filtering.DNSFilter
+
+	// Responder builds the response of the DNS server for a blocked query.
+	Responder blockResponder
+
+	// QueryLog records the blocked queries.  It's optional.
+	QueryLog querylog.QueryLog
+
+	// Stats counts the blocked queries.  It's optional.
+	Stats stats.Interface
+
+	// QueueNum is the netfilter queue number.
+	QueueNum uint16
+}
+
+// NewDNSQueue returns a new queue that answers the blocked DNS queries with the
+// response of the DNS server and records them.  conf must not be nil.
+func NewDNSQueue(conf *DNSQueueConfig) (q *DNSQueue) {
 	return &DNSQueue{
-		logger:    l,
-		filter:    f,
-		responder: responder,
-		raw4:     -1,
-		raw6:     -1,
-		queueNum: queueNum,
+		logger:    conf.Logger,
+		filter:    conf.Filter,
+		responder: conf.Responder,
+		qlog:      conf.QueryLog,
+		stats:     conf.Stats,
+		raw4:      -1,
+		raw6:      -1,
+		queueNum:  conf.QueueNum,
 	}
 }
 
@@ -600,10 +630,7 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 	query, ok := parseDNSQuery(*a.Payload)
 	if ok {
 		if res := q.filterResult(query); res != nil {
-			pkt := q.blockedResponse(query, res)
-			if pkt != nil && q.send(pkt, query.client.Addr()) {
-				verdict = nfqueue.NfDrop
-			}
+			verdict = q.drop(query, res)
 		}
 	}
 
@@ -621,6 +648,58 @@ func (q *DNSQueue) handlePacket(nf verdictSetter, a nfqueue.Attribute) (ret int)
 	}
 
 	return 0
+}
+
+// drop answers the blocked query, records it, and returns the verdict to set.
+func (q *DNSQueue) drop(query *dnsQuery, res *filtering.Result) (verdict int) {
+	resp := q.blockedMessage(query, res)
+	if resp == nil {
+		return nfqueue.NfAccept
+	}
+
+	pkt := packResponse(query, resp)
+	if pkt == nil || !q.send(pkt, query.client.Addr()) {
+		return nfqueue.NfAccept
+	}
+
+	q.logBlocked(query, resp, res)
+
+	return nfqueue.NfDrop
+}
+
+// logBlocked writes the blocked query into the query log and the statistics,
+// so that it shows up in the web interface the same way a query blocked by the
+// DNS server does.
+func (q *DNSQueue) logBlocked(query *dnsQuery, resp *dns.Msg, res *filtering.Result) {
+	question := query.msg.Question[0]
+	clientIP := net.IP(query.client.Addr().AsSlice())
+
+	if q.qlog != nil {
+		q.qlog.Add(&querylog.AddParams{
+			Question: query.msg,
+			Answer:   resp,
+			Result:   res,
+			ClientIP: clientIP,
+		})
+	}
+
+	if q.stats != nil {
+		e := &stats.Entry{
+			Domain: aghnet.NormalizeDomain(question.Name),
+			Client: clientIP.String(),
+			Result: stats.RNotFiltered,
+		}
+
+		switch reason := res.Reason; reason {
+		case filtering.FilteredBlockList, filtering.FilteredInvalid:
+			e.Result = stats.RFiltered
+		default:
+			// A rule that rewrites or allows the query is not a block, even
+			// though it matched the rules.
+		}
+
+		q.stats.Update(e)
+	}
 }
 
 // filterResult returns the filtering result of query if its question matches
