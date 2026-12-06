@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
@@ -751,6 +752,14 @@ func (q *DNSQueue) logBlocked(
 	}
 }
 
+// questionHost returns name as the filtering rules expect it.  A name taken
+// from a DNS message ends with a dot, while the rules never contain one, so a
+// name that keeps it matches nothing.  The DNS server drops it the same way,
+// see (*Server).filterDNSRequest.
+func questionHost(name string) (host string) {
+	return strings.TrimSuffix(name, ".")
+}
+
 // filterResult returns the filtering result of query if its question matches
 // the rules, and nil otherwise.
 func (q *DNSQueue) filterResult(query *dnsQuery) (res *filtering.Result) {
@@ -762,12 +771,14 @@ func (q *DNSQueue) filterResult(query *dnsQuery) (res *filtering.Result) {
 	setts := q.filter.Settings()
 	setts.ProtectionEnabled = true
 
-	result, err := q.filter.CheckHostRules(question.Name, question.Qtype, setts)
+	host := questionHost(question.Name)
+
+	result, err := q.filter.CheckHostRules(host, question.Qtype, setts)
 	if err != nil {
 		q.logger.Debug(
 			"checking the dns question",
 			"host",
-			question.Name,
+			host,
 			slogutil.KeyError,
 			err,
 		)

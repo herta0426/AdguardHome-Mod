@@ -525,3 +525,28 @@ func TestBuildDNSDatagramChecksumLargePayload(t *testing.T) {
 		})
 	}
 }
+func TestQuestionHost(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name string
+		want string
+	}{{
+		name: "ads.example.com.",
+		want: "ads.example.com",
+	}, {
+		name: "example.org",
+		want: "example.org",
+	}, {
+		name: ".",
+		want: "",
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tc.want, questionHost(tc.name))
+		})
+	}
+}
