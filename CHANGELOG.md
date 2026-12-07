@@ -4,7 +4,7 @@
 
 [upstream]: https://github.com/AdguardTeam/AdGuardHome/blob/master/CHANGELOG.md
 
-## v2026-12-06
+## v2026-12-07
 
 ### 新增
 
