@@ -4,7 +4,7 @@
 
 [upstream]: https://github.com/AdguardTeam/AdGuardHome/blob/master/CHANGELOG.md
 
-## 未发布
+## v2026-12-06
 
 ### 新增
 
@@ -50,6 +50,28 @@
   - 客户端与 DNS：不再按 DHCP 租约识别客户端（包括按 MAC 反查 IP），也不再从租约解析本地主机名与 PTR。
   - 依赖：`go.mod` 里删掉 `insomniacslk/dhcp`、`google/gopacket`、`gopacket/gopacket`、`go-ping/ping`、`mdlayher/ethernet`、`mdlayher/packet` 六个直接依赖。
 
+### 修复
+
+- **v6 DNS 队列的拦截此前完全失效**（`internal/snifilter/dnsqueue_linux.go`），三处叠加造成，全部修复：
+  - 规则判定用了 `filter.Settings()` 的原始值，其 `ProtectionEnabled` 恒为 false，而 `CheckHostRules` 只在保护开启时才匹配——队列因此对任何黑名单都不生效。现按 DNS 服务器同样的方式强制打开该标志。
+  - 查询名直接取自 DNS 报文，带尾点（`ads.example.com.`），而规则里没有点，匹配必然失败。现按 `(*Server).filterDNSRequest` 的做法先去掉尾点，并新增 `TestQuestionHost` 锁住。
+  - 队列的启停原先写在 `startSNIFilterLocked` 里，而 `syncSNIFilter` 在非强力模式下提前返回，于是默认拦截模式下根本没有消费者监听队列号。现拆出 `syncDNSQueueLocked`，只由 `sni_filter.dns_queue_num` 决定，与拦截模式无关。
+- **队列应答改为复用 DNS 服务器的逻辑**：新增 `(*Server).NewMsgBlocked`，队列不再自己拼空应答，而是用 `genDNSFilterMessage` 按当前拦截模式（默认 / Null IP / 自定义 IP / NXDOMAIN / REFUSED / 强力）产出应答，并带上 SOA，客户端负缓存行为与走重定向的 v4 一致。
+- **队列拦下的查询现在写进查询日志与统计**：`DNSQueue` 接收 `querylog.QueryLog` 与 `stats.Interface`，命中规则时写入与 DNS 服务器同样的条目，界面里不再是一片黑盒。
+- **TCP 应答的序号算错**：伪造的响应把「查询 payload 长度 + 查询序号」当成自己的 seq、ack 只加 1，客户端会丢弃该段，TCP 上的拦截等于没做。现按 RFC 9293 改为「seq = 客户端的 ack、ack = 查询序号 + 查询占用字节」，与 `resetSegment` 的算法一致。
+- **UDP 校验和的伪首部长度只取低 8 位**：应答超过 255 字节（带 SOA 或 Null IP 记录时必然如此）校验和即错，客户端整包丢弃。改为完整 16 位（IPv4）/ 32 位（IPv6），并新增 `TestBuildDNSDatagramChecksumLargePayload`。
+- **v6 的 `strip_ech` 形同虚设**：剥离只发生在上游应答经过 AdGuard Home 时，而队列只截出站查询，应答根本不回来。现在 `dns.strip_ech` 打开时，队列把 `HTTPS` 与 `SVCB` 查询回答成空，客户端退回 A/AAAA 并给出明文 SNI；这类查询不计入「已拦截」统计。
+- **`stripECH` 漏掉 SVCB 记录**：原先只匹配 `*dns.HTTPS`，而上游可能回纯 `*dns.SVCB`（同一参数、不同类型）。两种都处理。
+- **NFQUEUE 在洪水下静默掉线**：`recvmsg` 返回 `ENOBUFS` 被判为致命错误，收包循环退出，队列从此无人应答（配 `--queue-bypass` 则静默放行）。现把 `ENOBUFS` 归入可恢复错误；同时给两个队列 socket 设 4 MiB 接收缓冲与 `NETLINK_NO_ENOBUFS`，从源头减少丢包（同一洪水下实测丢包从 56% 降到 0）。
+- **verdict 写超时会让队列彻底卡死**：`SetVerdict` 超过 `queueWriteTimeout` 时处理函数返回 1，收包循环退出，包留在队列里无人裁决，本机所有 DNS 查询一起超时且不自愈。现改为只丢该包继续收，并把写超时从 20 ms 提到 100 ms。
+- 同步上游修复：关停死锁（`access` 改原子指针）、端口被占用时 panic、查询日志分页 panic、老式重写规则的点号、`--check-config` 首次运行、反向代理下的缓存行为、客户端数据竞争、首次关停后不再自循环，以及 `upstream.Exchange` 增加 `context` 参数。
+
+### 依赖与工具链
+
+- **依赖对齐上游 `v1.1.0-b.1`**：38 个落后依赖全部升到该版本（`dnsproxy` v0.86.0、`quic-go` v0.65.0、OpenTelemetry 1.47/0.72、`x/crypto` 0.59、`x/net` 0.63、`x/sys` 0.50、`x/tools` 0.53、OpenAI 与 Anthropic 客户端等），`go` 指令升到 1.27.4，`Makefile` 的 `GOTOOLCHAIN` 同步。
+- `dnsproxy` 0.86 移除了 `fastip` 包，`FastestTimeout` 的默认值改为本地常量 1 秒，与上游一致。
+- 新增 `dns.strip_ech` 的 WebUI 开关（设置 → DNS 设置），对应接口字段 `strip_ech`，拨动即生效、无需重启。
+- 新增 `TestQuestionHost`、`TestBuildDNSDatagramChecksumLargePayload`、`TestDNSQueueHandlePacketVerdictError`，并扩充 `TestIsRecoverableQueueError` 覆盖 `ENOBUFS`。
 ## v2026-09-24
 
 ### 移除
