@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -44,6 +45,11 @@ const (
 
 	// queueReadTimeout is the time the queue waits for the packets.
 	queueReadTimeout = 100 * time.Millisecond
+
+	// queueRecvBuf is the receive buffer of the queue socket.  The default is
+	// small enough to overflow under a flood, and an overflow is a lost
+	// packet, so it's raised to the size a busy queue actually needs.
+	queueRecvBuf = 4 << 20
 
 	// queueWriteTimeout is the time the queue waits to hand the packet over
 	// to the kernel.  A busy queue under a flood needs more than a few
@@ -210,6 +216,29 @@ func signalQueueStopped(fd int) {
 	}
 }
 
+// tuneQueue makes nf harder to overflow and makes an overflow non-fatal for the
+// socket, so that a flood costs the kernel a packet instead of the whole queue.
+// Both settings are best-effort: an older kernel that does not know them must
+// not keep the queue from running.  ctx and l must not be nil.
+func tuneQueue(ctx context.Context, l *slog.Logger, nf *nfqueue.Nfqueue) {
+	err := nf.Con.SetReadBuffer(queueRecvBuf)
+	if err != nil {
+		l.WarnContext(
+			ctx,
+			"setting the queue receive buffer",
+			"buffer_size",
+			queueRecvBuf,
+			slogutil.KeyError,
+			err,
+		)
+	}
+
+	err = nf.SetOption(netlink.NoENOBUFS, true)
+	if err != nil {
+		l.WarnContext(ctx, "setting no-enobufs on the queue", slogutil.KeyError, err)
+	}
+}
+
 // isRecoverableQueueError reports whether err is a timeout, a temporary
 // netlink error, or a receive buffer overflow, which must not stop the receive
 // loop.
@@ -254,6 +283,8 @@ func (f *Filter) dialQueue(ctx context.Context, stoppedFD int) (nf *nfqueue.Nfqu
 	if err != nil {
 		return nil, err
 	}
+
+	tuneQueue(ctx, f.logger, nf)
 
 	err = nf.RegisterWithErrorFunc(ctx, func(a nfqueue.Attribute) (ret int) {
 		ret = f.handlePacket(nf, a)

@@ -562,6 +562,8 @@ func (q *DNSQueue) Start(ctx context.Context) (err error) {
 		return fmt.Errorf("opening the dns queue: %w", err)
 	}
 
+	tuneQueue(ctx, q.logger, nf)
+
 	err = nf.RegisterWithErrorFunc(ctx, func(a nfqueue.Attribute) (ret int) {
 		return q.handlePacket(nf, a)
 	}, func(recvErr error) (ret int) {
